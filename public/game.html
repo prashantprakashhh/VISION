@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background: #0a0a0a;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      user-select: none;
+    }
+    #game {
+      width: 100%;
+      height: 300px;
+      position: relative;
+      background: linear-gradient(180deg, #0f0f0f 0%, #0a0a0a 100%);
+      overflow: hidden;
+      cursor: none;
+    }
+    #player {
+      width: 60px;
+      height: 80px;
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      will-change: left;
+      z-index: 50;
+    }
+    .player-head {
+      width: 32px;
+      height: 32px;
+      background: #f5d0a9;
+      border-radius: 50%;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+      border: 2px solid #e5b896;
+    }
+    .player-head::before {
+      content: '';
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: #000;
+      border-radius: 50%;
+      top: 12px;
+      left: 8px;
+    }
+    .player-head::after {
+      content: '';
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: #000;
+      border-radius: 50%;
+      top: 12px;
+      right: 8px;
+    }
+    .player-body {
+      width: 30px;
+      height: 32px;
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      border-radius: 12px 12px 6px 6px;
+      position: absolute;
+      top: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.5);
+    }
+    .player-arm {
+      width: 16px;
+      height: 5px;
+      background: #6366f1;
+      border-radius: 3px;
+      position: absolute;
+      top: 38px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    .player-arm.left {
+      left: 2px;
+      transform: rotate(-40deg);
+    }
+    .player-arm.right {
+      right: 2px;
+      transform: rotate(40deg);
+    }
+    .player-leg {
+      width: 6px;
+      height: 20px;
+      background: #312e81;
+      border-radius: 3px 3px 5px 5px;
+      position: absolute;
+      top: 60px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    .player-leg.left {
+      left: 18px;
+    }
+    .player-leg.right {
+      right: 18px;
+    }
+    .falling-item {
+      width: 32px;
+      height: 32px;
+      position: absolute;
+      will-change: transform;
+    }
+    .book {
+      background: linear-gradient(135deg, #ffffff 0%, #f3f4f6 100%);
+      border-radius: 5px;
+      box-shadow: 0 4px 12px rgba(255, 255, 255, 0.25);
+      position: relative;
+      border-left: 3px solid #6366f1;
+    }
+    .book::before {
+      content: '';
+      position: absolute;
+      right: 6px;
+      top: 8px;
+      width: 14px;
+      height: 2px;
+      background: #d1d5db;
+      box-shadow: 0 5px 0 #d1d5db, 0 10px 0 #d1d5db;
+    }
+    .obstacle {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-radius: 50%;
+      box-shadow: 0 0 15px rgba(239, 68, 68, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: white;
+      font-weight: bold;
+    }
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+    #score {
+      color: #6366f1;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    #lives {
+      display: flex;
+      gap: 6px;
+    }
+    .heart {
+      width: 16px;
+      height: 16px;
+      background: #ef4444;
+      position: relative;
+      transform: rotate(-45deg);
+      transition: opacity 0.3s;
+    }
+    .heart::before, .heart::after {
+      content: '';
+      width: 16px;
+      height: 16px;
+      background: #ef4444;
+      border-radius: 50%;
+      position: absolute;
+    }
+    .heart::before {
+      top: -8px;
+      left: 0;
+    }
+    .heart::after {
+      left: 8px;
+      top: 0;
+    }
+    .heart.lost {
+      opacity: 0.15;
+    }
+    #gameOver {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(17, 17, 17, 0.98);
+      padding: 24px 40px;
+      border-radius: 16px;
+      border: 2px solid rgba(99, 102, 241, 0.4);
+      text-align: center;
+      display: none;
+      z-index: 200;
+      backdrop-filter: blur(10px);
+    }
+    #gameOver h2 {
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    #finalScore {
+      font-size: 18px;
+      color: #6366f1;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+    #restartHint {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+    .cursor {
+      width: 8px;
+      height: 8px;
+      background: #6366f1;
+      border-radius: 50%;
+      position: absolute;
+      pointer-events: none;
+      z-index: 150;
+      box-shadow: 0 0 8px #6366f1;
+      transition: transform 0.05s;
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <div id="hud">
+      <div id="score">SCORE: <span id="scoreValue">0</span></div>
+      <div id="lives">
+        <div class="heart"></div>
+        <div class="heart"></div>
+        <div class="heart"></div>
+      </div>
+    </div>
+
+    <div id="player">
+      <div class="player-head"></div>
+      <div class="player-body"></div>
+      <div class="player-arm left"></div>
+      <div class="player-arm right"></div>
+      <div class="player-leg left"></div>
+      <div class="player-leg right"></div>
+    </div>
+
+    <div class="cursor" id="cursor"></div>
+
+    <div id="gameOver">
+      <h2>Game Over!</h2>
+      <div id="finalScore"></div>
+      <div id="restartHint">Click to restart</div>
+    </div>
+  </div>
+
+  <script>
+    const game = document.getElementById('game');
+    const player = document.getElementById('player');
+    const scoreValue = document.getElementById('scoreValue');
+    const gameOverDiv = document.getElementById('gameOver');
+    const finalScoreDiv = document.getElementById('finalScore');
+    const hearts = document.querySelectorAll('.heart');
+    const cursor = document.getElementById('cursor');
+
+    let playerX = 50;
+    let score = 0;
+    let lives = 3;
+    let gameRunning = true;
+    let items = [];
+    let spawnInterval;
+
+    // Mouse control
+    game.addEventListener('mousemove', (e) => {
+      const rect = game.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      cursor.style.left = x + 'px';
+      cursor.style.top = y + 'px';
+
+      if (!gameRunning) return;
+      const newX = Math.max(5, Math.min(95, (x / rect.width) * 100));
+      playerX = newX;
+      player.style.transform = `translateX(-50%)`;
+      player.style.left = playerX + '%';
+    });
+
+    // Touch control for mobile
+    game.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const rect = game.getBoundingClientRect();
+      const touch = e.touches[0];
+      const x = touch.clientX - rect.left;
+
+      cursor.style.left = x + 'px';
+      cursor.style.top = (touch.clientY - rect.top) + 'px';
+
+      if (!gameRunning) return;
+      const newX = Math.max(5, Math.min(95, (x / rect.width) * 100));
+      playerX = newX;
+      player.style.transform = `translateX(-50%)`;
+      player.style.left = playerX + '%';
+    }, { passive: false });
+
+    game.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (!gameRunning) {
+        startGame();
+        return;
+      }
+      const rect = game.getBoundingClientRect();
+      const touch = e.touches[0];
+      const x = touch.clientX - rect.left;
+      const newX = Math.max(5, Math.min(95, (x / rect.width) * 100));
+      playerX = newX;
+      player.style.transform = `translateX(-50%)`;
+      player.style.left = playerX + '%';
+    }, { passive: false });
+
+    let keys = {};
+    document.addEventListener('keydown', (e) => { keys[e.key] = true; });
+    document.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+    function updatePlayer() {
+      if (!gameRunning) return;
+      if (keys['ArrowLeft']) playerX = Math.max(5, playerX - 1.5);
+      if (keys['ArrowRight']) playerX = Math.min(95, playerX + 1.5);
+      player.style.transform = `translateX(-50%)`;
+      player.style.left = playerX + '%';
+    }
+
+    function createItem() {
+      if (!gameRunning) return;
+
+      const isBook = Math.random() > 0.35;
+
+      const item = {
+        element: document.createElement('div'),
+        x: Math.random() * 90 + 5,
+        y: -40,
+        speed: Math.random() * 1.0 + 1.8,
+        isBook: isBook,
+        caught: false
+      };
+
+      item.element.classList.add('falling-item', isBook ? 'book' : 'obstacle');
+      if (!isBook) item.element.textContent = '×';
+      item.element.style.left = item.x + '%';
+      item.element.style.top = item.y + 'px';
+
+      game.appendChild(item.element);
+      items.push(item);
+    }
+
+    function gameLoop() {
+      if (!gameRunning) return;
+
+      updatePlayer();
+
+      const rect = game.getBoundingClientRect();
+      const playerRect = player.getBoundingClientRect();
+
+      items = items.filter(item => {
+        if (item.caught) return false;
+
+        item.y += item.speed;
+        item.element.style.top = item.y + 'px';
+
+        const itemRect = item.element.getBoundingClientRect();
+
+        // Collision detection - adjusted for 300px height
+        if (item.y > 180 && item.y < 280) {
+          if (
+            itemRect.left < playerRect.right &&
+            itemRect.right > playerRect.left &&
+            itemRect.top < playerRect.bottom &&
+            itemRect.bottom > playerRect.top
+          ) {
+            item.caught = true;
+            if (item.isBook) {
+              score++;
+              scoreValue.textContent = score;
+            } else {
+              loseLife();
+            }
+            item.element.style.opacity = '0';
+            setTimeout(() => item.element.remove(), 150);
+            return false;
+          }
+        }
+
+        if (item.y > 320) {
+          item.element.remove();
+          return false;
+        }
+
+        return true;
+      });
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function loseLife() {
+      if (lives <= 0) return;
+      lives--;
+      hearts[lives].classList.add('lost');
+      if (lives === 0) endGame();
+    }
+
+    function endGame() {
+      gameRunning = false;
+      clearInterval(spawnInterval);
+      finalScoreDiv.textContent = 'Final Score: ' + score;
+      gameOverDiv.style.display = 'block';
+    }
+
+    function startGame() {
+      gameRunning = true;
+      score = 0;
+      lives = 3;
+      scoreValue.textContent = '0';
+      gameOverDiv.style.display = 'none';
+
+      playerX = 50;
+      player.style.transform = `translateX(-50%)`;
+      player.style.left = '50%';
+
+      hearts.forEach(h => h.classList.remove('lost'));
+      items.forEach(item => item.element.remove());
+      items = [];
+
+      clearInterval(spawnInterval);
+      spawnInterval = setInterval(createItem, 1000);
+      gameLoop();
+    }
+
+    game.addEventListener('click', () => {
+      if (!gameRunning) startGame();
+    });
+
+    startGame();
+  </script>
+</body>
+</html>

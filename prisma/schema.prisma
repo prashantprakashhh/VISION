@@ -1,0 +1,732 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id              String   @id
+  googleSub       String?  @unique
+  email           String   @unique
+  name            String
+  role            Role     @default(STUDENT)
+  activeSessionId String?
+  createdAt       DateTime @default(now())
+
+  createdMocks      Mock[]             @relation("CreatedBy")
+  studentAssigns    Assignment[]       @relation("StudentAssignments")
+  teacherAssigns    Assignment[]       @relation("TeacherAssignments")
+  attempts          Attempt[]
+  enrollments       Enrollment[]
+  notifications     Notification[]
+  personas          Persona[]
+  studyRoomMembers  StudyRoomMember[]
+  studyRoomMessages StudyRoomMessage[]
+  coachProfile      CoachProfile?
+  coachTopics       CoachTopic[]
+  coachCheckIns     CoachCheckIn[]
+  coachMessages     CoachMessage[]
+  attemptResponses  AttemptResponse[]
+  learningEvents    LearningEvent[]
+  learnerStates     LearnerConceptState[]
+  aiRuns            AIRun[]
+  achievementAccount AchievementAccount?
+  achievementTransactions AchievementTransaction[]
+  achievementClaims AchievementClaim[]
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+model Mock {
+  id              String     @id @default(cuid())
+  title           String
+  examType        String
+  subject         String?
+  sourceMode      SourceMode
+  totalQuestions  Int
+  durationMinutes Int
+  status          MockStatus @default(DRAFT)
+  createdById     String
+  createdAt       DateTime   @default(now())
+
+  // Cost tracking
+  aiModel         String?    // e.g., "gemini-3.5-flash" or "claude-3.5-sonnet"
+  inputTokens     Int?       // Input tokens used
+  outputTokens    Int?       // Output tokens used
+  totalCostUsd    Float?     // Total cost in USD
+
+  createdBy   User         @relation("CreatedBy", fields: [createdById], references: [id])
+  questions   Question[]
+  assignments Assignment[]
+  documents   Document[]
+  examVersion ExamVersion? @relation(fields: [examVersionId], references: [id])
+  examVersionId String?
+
+  @@index([examVersionId])
+}
+
+enum SourceMode {
+  WEB_SEARCH
+  DOCUMENT
+}
+
+enum MockStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Question {
+  id            String  @id @default(cuid())
+  mockId        String
+  questionText  String
+  options       String
+  correctAnswer Int
+  questionType  String  @default("OBJECTIVE")
+  difficulty    String  @default("MEDIUM")
+  diagramSvg    String?
+  expectedAnswer String?
+  explanation   String
+  hint          String?
+  memoryTip     String?
+  source        String?
+  orderIndex    Int
+
+  mock Mock @relation(fields: [mockId], references: [id], onDelete: Cascade)
+  concepts QuestionConcept[]
+  evidence QuestionEvidence[]
+  responses AttemptResponse[]
+  fingerprint String?
+  cognitiveLevel String?
+
+  @@index([mockId])
+  @@index([fingerprint])
+}
+
+model Document {
+  id            String   @id @default(cuid())
+  mockId        String
+  fileName      String
+  cloudinaryUrl String
+  publicId      String
+  uploadedAt    DateTime @default(now())
+
+  mock Mock @relation(fields: [mockId], references: [id], onDelete: Cascade)
+  chunks DocumentChunk[]
+  checksum String?
+  status String @default("PENDING")
+  parserVersion String?
+  language String?
+  pageCount Int?
+  errorMessage String?
+
+  @@index([mockId])
+  @@index([status])
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  studentId String
+  teacherId String
+  createdAt DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@index([teacherId])
+}
+
+model Assignment {
+  id         String           @id @default(cuid())
+  mockId     String
+  studentId  String
+  teacherId  String
+  status     AssignmentStatus @default(PENDING)
+  dueDate    DateTime?
+  assignedAt DateTime         @default(now())
+
+  mock    Mock    @relation(fields: [mockId], references: [id])
+  student User    @relation("StudentAssignments", fields: [studentId], references: [id])
+  teacher User    @relation("TeacherAssignments", fields: [teacherId], references: [id])
+  attempt Attempt?
+
+  @@index([studentId])
+  @@index([teacherId])
+  @@index([mockId])
+}
+
+enum AssignmentStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Attempt {
+  id             String    @id @default(cuid())
+  assignmentId   String    @unique
+  studentId      String
+  answers        String    @default("{}")
+  hintsUsed      String    @default("[]")
+  score          Int       @default(0)
+  totalQuestions Int
+  correct        Int       @default(0)
+  incorrect      Int       @default(0)
+  skipped        Int       @default(0)
+  timeTakenSecs  Int       @default(0)
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id])
+  student    User       @relation(fields: [studentId], references: [id])
+  responses  AttemptResponse[]
+
+  @@index([studentId])
+  @@index([assignmentId])
+}
+
+// ── Semantic learning layer ─────────────────────────────────────────────────
+
+model ExamDefinition {
+  id          String   @id
+  name        String
+  country     String
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  versions    ExamVersion[]
+  concepts    LearningConcept[]
+}
+
+model ExamVersion {
+  id            String   @id
+  examId        String
+  label         String
+  validFrom     DateTime?
+  validTo       DateTime?
+  status        String   @default("ACTIVE")
+  sourceUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  exam          ExamDefinition @relation(fields: [examId], references: [id], onDelete: Cascade)
+  mocks         Mock[]
+  concepts      LearningConcept[]
+  patternRules  ExamPatternRule[]
+
+  @@index([examId, status])
+}
+
+model LearningConcept {
+  id            String   @id
+  examId        String
+  examVersionId String?
+  parentId      String?
+  name          String
+  slug          String
+  level         String   @default("TOPIC")
+  description   String?
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  exam          ExamDefinition @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examVersion   ExamVersion? @relation(fields: [examVersionId], references: [id], onDelete: SetNull)
+  parent        LearningConcept? @relation("ConceptHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children      LearningConcept[] @relation("ConceptHierarchy")
+  aliases       ConceptAlias[]
+  outgoingEdges ConceptEdge[] @relation("EdgeFrom")
+  incomingEdges ConceptEdge[] @relation("EdgeTo")
+  questions     QuestionConcept[]
+  chunks        ChunkConcept[]
+  learnerStates LearnerConceptState[]
+
+  @@unique([examId, slug])
+  @@index([examVersionId])
+  @@index([parentId])
+}
+
+model ConceptAlias {
+  id        String @id @default(cuid())
+  conceptId String
+  alias     String
+  concept   LearningConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([conceptId, alias])
+  @@index([alias])
+}
+
+model ConceptEdge {
+  id          String   @id @default(cuid())
+  fromId      String
+  toId        String
+  relation    String
+  weight      Float    @default(1)
+  confidence  Float    @default(1)
+  sourceType  String   @default("CURATED")
+  evidenceId  String?
+  reviewStatus String  @default("APPROVED")
+  createdAt   DateTime @default(now())
+  from        LearningConcept @relation("EdgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to          LearningConcept @relation("EdgeTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId, relation])
+  @@index([fromId, relation])
+  @@index([toId, relation])
+}
+
+model QuestionConcept {
+  questionId String
+  conceptId  String
+  weight     Float  @default(1)
+  source     String @default("GENERATOR")
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  concept    LearningConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, conceptId])
+  @@index([conceptId])
+}
+
+model ExamPatternRule {
+  id            String   @id @default(cuid())
+  examVersionId String
+  ruleType      String
+  statement     String
+  sourceUrl     String?
+  validFrom     DateTime?
+  validTo       DateTime?
+  confidence    Float    @default(1)
+  reviewStatus  String   @default("PENDING")
+  createdAt     DateTime @default(now())
+  examVersion   ExamVersion @relation(fields: [examVersionId], references: [id], onDelete: Cascade)
+
+  @@index([examVersionId, reviewStatus])
+}
+
+// ── Retrieval and provenance ────────────────────────────────────────────────
+
+model DocumentChunk {
+  id               String   @id @default(cuid())
+  documentId       String
+  chunkIndex       Int
+  pageNumber       Int?
+  heading          String?
+  content          String
+  contentHash      String
+  embedding        String?
+  embeddingModel   String?
+  embeddingVersion String?
+  tokenCount       Int?
+  createdAt        DateTime @default(now())
+  document         Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  concepts         ChunkConcept[]
+  evidence         QuestionEvidence[]
+  retrieved        RetrievedEvidence[]
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+  @@index([contentHash])
+}
+
+model ChunkConcept {
+  chunkId    String
+  conceptId  String
+  confidence Float @default(1)
+  source     String @default("SEMANTIC_MATCH")
+  chunk      DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  concept    LearningConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@id([chunkId, conceptId])
+  @@index([conceptId])
+}
+
+model QuestionEvidence {
+  id         String @id @default(cuid())
+  questionId String
+  chunkId    String
+  purpose    String @default("ANSWER")
+  quote      String?
+  pageNumber Int?
+  confidence Float  @default(1)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  chunk      DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, chunkId, purpose])
+  @@index([chunkId])
+}
+
+// ── Normalized learner evidence ─────────────────────────────────────────────
+
+model AttemptResponse {
+  id              String   @id @default(cuid())
+  attemptId       String
+  studentId       String
+  questionId      String
+  selectedOption  Int?
+  isCorrect       Boolean?
+  wasSkipped      Boolean  @default(false)
+  hintUsed        Boolean  @default(false)
+  confidence      Int?
+  timeSpentSecs   Int?
+  answerChanges   Int      @default(0)
+  submittedAt     DateTime @default(now())
+  attempt         Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student         User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  question        Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([studentId, submittedAt])
+  @@index([questionId])
+}
+
+model LearnerConceptState {
+  id              String   @id @default(cuid())
+  userId          String
+  conceptId       String
+  mastery         Float    @default(0)
+  confidence      Float    @default(0)
+  evidenceCount   Int      @default(0)
+  correctCount    Int      @default(0)
+  incorrectCount  Int      @default(0)
+  lastPracticedAt DateTime?
+  nextReviewAt    DateTime?
+  updatedAt       DateTime @updatedAt
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concept         LearningConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, conceptId])
+  @@index([userId, mastery])
+}
+
+model LearningEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  action     String
+  objectType String
+  objectId   String
+  result     String?
+  context    String?
+  durationMs Int?
+  createdAt  DateTime @default(now())
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([objectType, objectId])
+}
+
+// ── Achievement points and rewards ─────────────────────────────────────────
+
+model AchievementAccount {
+  userId             String   @id
+  balance            Int      @default(0)
+  lifetimeEarned     Int      @default(0)
+  lifetimeDeducted   Int      @default(0)
+  lifetimeRedeemed   Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AchievementTransaction {
+  id           String   @id @default(cuid())
+  userId       String
+  amount       Int
+  balanceAfter Int
+  reason       String
+  sourceType   String
+  sourceId     String
+  description  String
+  metadata     String?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId, reason])
+  @@index([userId, createdAt])
+}
+
+model AchievementClaim {
+  id          String   @id @default(cuid())
+  userId      String
+  rewardKey   String
+  rewardTitle String
+  pointsSpent Int
+  couponCode  String   @unique
+  status      String   @default("ISSUED")
+  expiresAt   DateTime?
+  claimedAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, rewardKey])
+  @@index([userId, claimedAt])
+}
+
+// ── AI operations and evaluation ────────────────────────────────────────────
+
+model PromptVersion {
+  id        String   @id @default(cuid())
+  key       String
+  version   Int
+  contentHash String
+  model     String?
+  createdAt DateTime @default(now())
+
+  @@unique([key, version])
+}
+
+model AIRun {
+  id             String   @id @default(cuid())
+  userId         String?
+  traceId        String
+  operation      String
+  provider       String
+  model          String
+  promptKey      String?
+  promptVersion  Int?
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  costUsd        Float    @default(0)
+  latencyMs      Int      @default(0)
+  status         String
+  validation     String?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  user           User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  retrievalRuns  RetrievalRun[]
+
+  @@index([traceId])
+  @@index([operation, createdAt])
+  @@index([userId, createdAt])
+}
+
+model RetrievalRun {
+  id              String   @id @default(cuid())
+  aiRunId         String?
+  traceId         String
+  query           String
+  strategy        String
+  embeddingModel  String?
+  latencyMs       Int      @default(0)
+  resultCount     Int      @default(0)
+  createdAt       DateTime @default(now())
+  aiRun           AIRun? @relation(fields: [aiRunId], references: [id], onDelete: SetNull)
+  evidence        RetrievedEvidence[]
+
+  @@index([traceId])
+}
+
+model RetrievedEvidence {
+  id             String @id @default(cuid())
+  retrievalRunId String
+  chunkId        String
+  rank           Int
+  denseScore     Float?
+  lexicalScore   Float?
+  combinedScore  Float
+  retrievalRun   RetrievalRun @relation(fields: [retrievalRunId], references: [id], onDelete: Cascade)
+  chunk          DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+
+  @@unique([retrievalRunId, chunkId])
+  @@index([chunkId])
+}
+
+model AIUpdate {
+  id                   String         @id @default(cuid())
+  examType             String
+  subject              String?
+  updateContent        String
+  proposedPromptChange String
+  status               AIUpdateStatus @default(PENDING)
+  adminNotes           String?
+  createdAt            DateTime       @default(now())
+  reviewedAt           DateTime?
+}
+
+enum AIUpdateStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  type      String
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+// ── Persona Generator ────────────────────────────────────────────────────────
+
+enum PersonaType {
+  FAMOUS
+  CUSTOM
+}
+
+model Persona {
+  id            String      @id @default(cuid())
+  userId        String
+  name          String
+  type          PersonaType
+  description   String      // Rich AI-generated personality text
+  systemPrompt  String      // What the AI uses when role-playing as this persona
+  imageUrl      String?     // AI-generated avatar image URL (Cloudinary)
+  imagePublicId String?
+  traits        String      // JSON array of personality traits
+  teachingStyle String      // e.g., "Socratic", "Direct", "Narrative"
+  famousField   String?     // For FAMOUS type: "Physics", "Mathematics", "Philosophy"
+  inputText     String?     // Original user input (custom description or famous name)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user     User              @relation(fields: [userId], references: [id])
+  sessions PersonaSession[]
+
+  @@index([userId])
+}
+
+model PersonaSession {
+  id        String   @id @default(cuid())
+  personaId String
+  userId    String
+  messages  String   @default("[]") // JSON array of {role, content, timestamp}
+  topic     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  persona Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+  @@index([personaId])
+  @@index([userId])
+}
+
+// ── Socratic Coach ──────────────────────────────────────────────────────────
+
+model CoachProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  targetExam        String
+  targetDate        DateTime?
+  dailyStudyMinutes Int      @default(120)
+  weeklyStudyDays   Int      @default(6)
+  preferredStudyTime String  @default("EVENING")
+  primaryGoal       String
+  currentLevel      String   @default("FOUNDATION")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CoachTopic {
+  id             String    @id @default(cuid())
+  userId         String
+  examType       String
+  name           String
+  progress       Int       @default(0)
+  confidence     Int       @default(1)
+  minutesStudied Int       @default(0)
+  lastStudiedAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, examType, name])
+  @@index([userId])
+  @@index([examType])
+}
+
+model CoachCheckIn {
+  id             String   @id @default(cuid())
+  userId         String
+  mood           Int
+  energy         Int
+  confidence     Int
+  studiedMinutes Int      @default(0)
+  note           String?
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CoachMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ── Study Rooms (Discord-style) ──────────────────────────────────────────────
+
+enum StudyRoomStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model StudyRoom {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  examType    String          // e.g. "NEET_PG", "JEE_ADVANCED"
+  subject     String?
+  maxMembers  Int             @default(20)
+  isPublic    Boolean         @default(true)
+  status      StudyRoomStatus @default(ACTIVE)
+  createdById String
+  createdAt   DateTime        @default(now())
+
+  members  StudyRoomMember[]
+  messages StudyRoomMessage[]
+
+  @@index([examType])
+  @@index([createdById])
+}
+
+model StudyRoomMember {
+  id        String   @id @default(cuid())
+  roomId    String
+  userId    String
+  joinedAt  DateTime @default(now())
+  isOnline  Boolean  @default(false)
+
+  room StudyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+}
+
+model StudyRoomMessage {
+  id        String   @id @default(cuid())
+  roomId    String
+  userId    String
+  content   String
+  type      String   @default("text") // "text" | "resource" | "question" | "ai"
+  metadata  String?  // JSON for resource links, question refs etc.
+  createdAt DateTime @default(now())
+
+  room StudyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@index([roomId])
+  @@index([userId])
+}
