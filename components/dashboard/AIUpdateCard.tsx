@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Textarea } from "@/components/ui/textarea";
-import { CheckCircle, XCircle, ChevronDown, ChevronUp, Sparkles, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Markdown } from "@/components/ui/Markdown";
 
 interface AIUpdate {
   id: string;
@@ -14,6 +15,7 @@ interface AIUpdate {
   proposedPromptChange: string;
   createdAt: Date;
 }
+
 export function AIUpdateCard({ update }: { update: AIUpdate }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -29,7 +31,7 @@ export function AIUpdateCard({ update }: { update: AIUpdate }) {
         body: JSON.stringify({ id: update.id, status, adminNotes: notes }),
       });
       if (!res.ok) throw new Error("Failed");
-      toast.success(status === "ACCEPTED" ? "Update accepted! Will improve future generations." : "Update rejected.");
+      toast.success(status === "ACCEPTED" ? "Update accepted. Future generations will use it." : "Update rejected.");
       router.refresh();
     } catch {
       toast.error("Failed to update");
@@ -39,66 +41,55 @@ export function AIUpdateCard({ update }: { update: AIUpdate }) {
   }
 
   return (
-    <div className="card-surface p-4 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-medium text-white/60 bg-white/[0.06] border border-white/10 px-2 py-0.5 rounded-full">{update.examType}</span>
-          {update.subject && <span className="text-xs text-white/40 bg-white/[0.04] border border-white/[0.07] px-2 py-0.5 rounded-full">{update.subject}</span>}
-          <span className="text-xs text-white/25">{new Date(update.createdAt).toLocaleDateString()}</span>
+    <article className="card-surface card-accent space-y-4 p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="badge badge-red">{update.examType}</span>
+          {update.subject ? <span className="badge">{update.subject}</span> : null}
+          <span className="text-xs text-white/40 tabular">{new Date(update.createdAt).toLocaleDateString()}</span>
         </div>
-        <button onClick={() => setExpanded((v) => !v)} className="text-white/30 hover:text-white/60 transition-colors">
-          {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="flex shrink-0 items-center gap-1 text-xs font-medium text-white/50 transition-colors hover:text-white"
+        >
+          {expanded ? "Hide context" : "Show context"}
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-180")} />
         </button>
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-white/30 mb-1.5 flex items-center gap-1"><Sparkles className="w-3 h-3" />Proposed Prompt Addition</p>
-        <p className="text-sm text-white/70 bg-white/[0.03] border border-white/[0.07] rounded-lg px-3 py-2">{update.proposedPromptChange}</p>
+        <p className="stat-label mb-2">Proposed prompt addition</p>
+        <div className="rounded-lg border border-line bg-canvas-raised px-3 py-2.5"><Markdown>{update.proposedPromptChange}</Markdown></div>
       </div>
 
-      {expanded && (
+      {expanded ? (
         <div>
-          <p className="text-xs font-semibold text-white/30 mb-1.5">What AI Learned</p>
-          <p className="text-sm text-white/50 bg-white/[0.02] border border-white/[0.06] rounded-lg px-3 py-2">{update.updateContent}</p>
+          <p className="stat-label mb-2">What the model learned</p>
+          <div className="rounded-lg border border-line bg-canvas-raised px-3 py-2.5"><Markdown>{update.updateContent}</Markdown></div>
         </div>
-      )}
+      ) : null}
 
-      <Textarea
-        placeholder="Admin notes (optional, shown if rejected)"
+      <textarea
+        aria-label="Admin notes"
+        placeholder="Notes (optional, shown if rejected)"
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         rows={2}
-        className="input-field text-sm resize-none"
+        className="input-field resize-none"
       />
 
       <div className="flex gap-2">
-        <button
-          onClick={() => review("ACCEPTED")}
-          disabled={loading !== null}
-          className="flex-1 flex items-center justify-center gap-1.5 btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {loading === "accept" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+        <button type="button" onClick={() => review("ACCEPTED")} disabled={loading !== null} className="btn-primary flex-1">
+          {loading === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           Accept
         </button>
-        <button
-          onClick={() => review("REJECTED")}
-          disabled={loading !== null}
-          className="flex-1 flex items-center justify-center gap-1.5 btn-ghost disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {loading === "reject" ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
+        <button type="button" onClick={() => review("REJECTED")} disabled={loading !== null} className="btn-ghost flex-1">
+          {loading === "reject" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
           Reject
         </button>
       </div>
-    </div>
+    </article>
   );
 }
-
-interface AIUpdate {
-  id: string;
-  examType: string;
-  subject?: string | null;
-  updateContent: string;
-  proposedPromptChange: string;
-  createdAt: Date;
-}
-

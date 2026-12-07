@@ -8,9 +8,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-[#fb7185]/35 bg-gradient-to-br from-[#ff6b78] via-[#f43f5e] to-[#be123c] text-primary-foreground shadow-[0_10px_30px_rgba(190,18,60,.38),inset_0_1px_0_rgba(255,255,255,.24)] hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_16px_46px_rgba(225,29,72,.48)]",
+        default: "border-brand-hi/40 bg-brand text-white shadow-[0_8px_24px_rgba(215,25,32,.32),inset_0_1px_0_rgba(255,255,255,.2)] hover:-translate-y-0.5 hover:bg-brand-hi hover:shadow-[0_14px_40px_rgba(215,25,32,.45)]",
         outline:
-          "border-white/10 bg-white/[0.035] text-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl hover:-translate-y-0.5 hover:border-[#fb7185]/30 hover:bg-[#f43f5e]/10 hover:text-white aria-expanded:bg-muted aria-expanded:text-foreground",
+          "border-white/10 bg-white/[0.035] text-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur-xl hover:-translate-y-0.5 hover:border-brand/30 hover:bg-brand/10 hover:text-white aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:

@@ -14,7 +14,7 @@ from slowapi.util import get_remote_address
 
 from core.config import get_settings
 from core.logging import setup_logging, logger
-from routers import ai_updates, assignments, attempts, enrollments, generate, hints, mocks, notifications, personas, study_rooms, upload, users
+from routers import personas, study_rooms
 
 settings = get_settings()
 
@@ -36,7 +36,7 @@ limiter = Limiter(key_func=get_remote_address, default_limits=["200/minute"])
 app = FastAPI(
     title       = settings.APP_NAME,
     version     = settings.APP_VERSION,
-    description = "VISION Backend API — AI-powered competitive exam preparation",
+    description = "VISION service API: persona tutors and study rooms",
     docs_url    = "/docs"  if not settings.is_production else None,
     redoc_url   = "/redoc" if not settings.is_production else None,
 )
@@ -57,16 +57,6 @@ app.add_middleware(
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 # ─── Routers ─────────────────────────────────────────────────────────────────
-app.include_router(users.router)
-app.include_router(mocks.router)
-app.include_router(generate.router)
-app.include_router(assignments.router)
-app.include_router(attempts.router)
-app.include_router(enrollments.router)
-app.include_router(notifications.router)
-app.include_router(hints.router)
-app.include_router(upload.router)
-app.include_router(ai_updates.router)
 app.include_router(personas.router)
 app.include_router(study_rooms.router)
 

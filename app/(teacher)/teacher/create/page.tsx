@@ -1,58 +1,48 @@
 import Link from "next/link";
-import { Globe, FileText, ArrowRight } from "lucide-react";
+import { ArrowRight, FileText, Globe } from "lucide-react";
+
+const SOURCES = [
+  {
+    href: "/teacher/create/web",
+    icon: Globe,
+    title: "Web research",
+    description: "Generates questions in the style of past official papers, grounded in the current syllabus.",
+    tags: ["CBSE", "ICSE", "ISC", "JEE", "NEET", "GATE"],
+  },
+  {
+    href: "/teacher/create/docs",
+    icon: FileText,
+    title: "Your material",
+    description: "Upload notes, textbook chapters or worksheets. Every question is cited back to your documents.",
+    tags: ["PDF", "Lecture notes", "Textbooks", "Worksheets"],
+  },
+];
 
 export default function CreateMockPage() {
   return (
     <div className="space-y-8">
-      {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-white">Create Mock Exam</h1>
-        <p className="text-white/40 text-sm mt-1">Choose your content source</p>
+        <p className="eyebrow eyebrow-red">Create</p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Create a mock exam</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/50">Choose where the questions come from. You can review and edit every question before assigning.</p>
       </div>
 
-      {/* Options */}
-      <div className="grid sm:grid-cols-2 gap-4 max-w-3xl">
-        {/* Web Search */}
-        <Link href="/teacher/create/web" className="card-surface group p-7 flex flex-col gap-5 hover:border-white/20 transition-colors">
-          <div className="w-11 h-11 rounded-xl bg-white/[0.06] flex items-center justify-center">
-            <Globe className="w-5 h-5 text-white/60" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">Web Search</h3>
-            <p className="text-white/40 text-sm leading-relaxed">
-              AI searches 10 years of official papers for any exam. Generates predictor questions in the exam&apos;s exact style.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {["JEE Advanced", "NEET PG", "GATE", "CAT", "GRE"].map((e) => (
-              <span key={e} className="badge">{e}</span>
-            ))}
-          </div>
-          <div className="flex items-center gap-1.5 text-white/50 text-sm font-medium group-hover:text-white transition-colors mt-auto">
-            Get Started <ArrowRight className="w-4 h-4" />
-          </div>
-        </Link>
-
-        {/* Document Upload */}
-        <Link href="/teacher/create/docs" className="card-surface group p-7 flex flex-col gap-5 hover:border-white/20 transition-colors">
-          <div className="w-11 h-11 rounded-xl bg-white/[0.06] flex items-center justify-center">
-            <FileText className="w-5 h-5 text-white/60" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white mb-2">Document Upload</h3>
-            <p className="text-white/40 text-sm leading-relaxed">
-              Upload your PDFs — notes, textbooks, study material. AI generates questions strictly from your documents.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {["PDF", "Lecture Notes", "Textbooks", "Custom"].map((e) => (
-              <span key={e} className="badge">{e}</span>
-            ))}
-          </div>
-          <div className="flex items-center gap-1.5 text-white/50 text-sm font-medium group-hover:text-white transition-colors mt-auto">
-            Get Started <ArrowRight className="w-4 h-4" />
-          </div>
-        </Link>
+      <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
+        {SOURCES.map(({ href, icon: Icon, title, description, tags }) => (
+          <Link key={href} href={href} className="card-interactive group !flex flex-col gap-5 p-6">
+            <span className="icon-box w-fit"><Icon className="h-5 w-5" /></span>
+            <div>
+              <h2 className="text-lg font-semibold text-white">{title}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-white/50">{description}</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((tag) => <span key={tag} className="badge">{tag}</span>)}
+            </div>
+            <span className="mt-auto flex items-center gap-1.5 text-sm font-semibold text-white/70 transition-colors group-hover:text-brand-ink">
+              Get started <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        ))}
       </div>
     </div>
   );

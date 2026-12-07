@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/google-auth";
 import { GoogleGenAI } from "@google/genai";
 import { rateLimit } from "@/lib/rate-limit";
+import { GEMINI_MODEL } from "@/lib/generation";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
@@ -57,7 +58,7 @@ export async function GET() {
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
+      model: GEMINI_MODEL,
       contents: PROMPT,
       config: {
         systemInstruction: SYSTEM,

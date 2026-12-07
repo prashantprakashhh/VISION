@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Users, CheckCircle, Loader2 } from "lucide-react";
+import { Check, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/dashboard/EmptyState";
 
 interface Student { id: string; name: string; email: string }
 
@@ -14,6 +15,9 @@ export function AssignForm({ mockId, students, assignedIds }: { mockId: string; 
   const [selected, setSelected] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const available = students.filter((student) => !assignedIds.includes(student.id));
+  const allSelected = available.length > 0 && selected.length === available.length;
 
   function toggle(id: string) {
     setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
@@ -29,7 +33,7 @@ export function AssignForm({ mockId, students, assignedIds }: { mockId: string; 
         body: JSON.stringify({ mockId, studentIds: selected, dueDate: dueDate || null }),
       });
       if (!res.ok) throw new Error("Failed to assign");
-      toast.success(`Assigned to ${selected.length} student(s)!`);
+      toast.success(`Assigned to ${selected.length} student${selected.length === 1 ? "" : "s"}`);
       router.push(`/teacher/mocks/${mockId}`);
     } catch {
       toast.error("Assignment failed");
@@ -40,56 +44,72 @@ export function AssignForm({ mockId, students, assignedIds }: { mockId: string; 
 
   if (students.length === 0) {
     return (
-      <div className="text-center py-12 border-2 border-dashed border-white/10 rounded-2xl">
-        <Users className="w-8 h-8 text-white/20 mx-auto mb-2" />
-        <p className="text-white/50 font-medium text-sm">No enrolled students</p>
-        <p className="text-xs text-white/30 mt-1">Go to Students page to enroll students first</p>
-      </div>
+      <EmptyState
+        icon={Users}
+        title="No enrolled students"
+        description="Enrol students first, then come back to assign this mock."
+        action={<Link href="/teacher/students" className="btn-primary">Enrol students</Link>}
+      />
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="card-surface divide-y divide-white/[0.06]">
-        {students.map((s) => {
-          const isAssigned = assignedIds.includes(s.id);
-          const isSelected = selected.includes(s.id);
-          return (
+    <div className="space-y-5">
+      <div className="card-surface overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <p className="stat-label">{selected.length} of {available.length} selected</p>
+          {available.length > 0 ? (
             <button
-              key={s.id}
-              onClick={() => !isAssigned && toggle(s.id)}
-              disabled={isAssigned}
-              className={`w-full flex items-center justify-between px-4 py-3 text-left transition-all ${isAssigned ? "opacity-40 cursor-default" : isSelected ? "bg-white/[0.06]" : "hover:bg-white/[0.02]"}`}
+              type="button"
+              onClick={() => setSelected(allSelected ? [] : available.map((student) => student.id))}
+              className="text-xs font-semibold text-white/60 transition-colors hover:text-white"
             >
-              <div>
-                <p className="text-sm font-medium text-white">{s.name}</p>
-                <p className="text-xs text-white/40">{s.email}</p>
-              </div>
-              {isAssigned ? (
-                <Badge variant="outline" className="text-xs bg-white/[0.04] text-white/30 border-white/10">Assigned</Badge>
-              ) : isSelected ? (
-                <CheckCircle className="w-4 h-4 text-white/70" />
-              ) : (
-                <div className="w-4 h-4 rounded-full border border-white/20" />
-              )}
+              {allSelected ? "Clear" : "Select all"}
             </button>
-          );
-        })}
+          ) : null}
+        </div>
+        <ul className="divide-y divide-line">
+          {students.map((s) => {
+            const isAssigned = assignedIds.includes(s.id);
+            const isSelected = selected.includes(s.id);
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => !isAssigned && toggle(s.id)}
+                  disabled={isAssigned}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors",
+                    isAssigned ? "cursor-default opacity-50" : isSelected ? "bg-brand/10" : "hover:bg-surface-2",
+                  )}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">{s.name}</p>
+                    <p className="truncate text-xs text-white/40">{s.email}</p>
+                  </div>
+                  {isAssigned ? (
+                    <span className="badge shrink-0">Assigned</span>
+                  ) : (
+                    <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors", isSelected ? "border-brand bg-brand text-white" : "border-line-hover")}>
+                      {isSelected ? <Check className="h-3.5 w-3.5" /> : null}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       <div>
-        <label className="text-xs font-medium text-white/40 block mb-1.5">Due Date (optional)</label>
-        <Input type="datetime-local" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="input-field" />
+        <label htmlFor="assign-due" className="stat-label mb-2 block">Due date (optional)</label>
+        <input id="assign-due" type="datetime-local" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="input-field [color-scheme:dark]" />
       </div>
 
-      <button
-        onClick={assign}
-        disabled={loading || selected.length === 0}
-        className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        {loading ? <><Loader2 className="w-4 h-4 animate-spin" />Assigning...</> : `Assign to ${selected.length} Student${selected.length !== 1 ? "s" : ""}`}
+      <button type="button" onClick={assign} disabled={loading || selected.length === 0} className="btn-primary w-full">
+        {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> Assigning…</> : `Assign to ${selected.length} student${selected.length !== 1 ? "s" : ""}`}
       </button>
     </div>
   );
 }
-

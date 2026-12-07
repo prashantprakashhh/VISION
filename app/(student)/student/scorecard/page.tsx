@@ -4,6 +4,8 @@ import { Award, BarChart3, BrainCircuit, ChevronRight, Clock3, Target, TrendingD
 import Link from "next/link";
 import { EXAM_CATALOG } from "@/lib/exam-catalog";
 import { cn } from "@/lib/utils";
+import { DashboardHero } from "@/components/dashboard/DashboardHero";
+import { EmptyState } from "@/components/dashboard/EmptyState";
 
 export default async function ScorecardPage() {
   const { userId } = await auth();
@@ -24,7 +26,15 @@ export default async function ScorecardPage() {
   ]);
 
   if (!attempts.length) {
-    return <div className="card-surface mx-auto max-w-xl px-6 py-16 text-center"><Trophy className="mx-auto h-10 w-10 text-white/15" /><h1 className="mt-5 text-xl font-black text-white">Your scorecard starts with a baseline</h1><p className="mt-2 text-sm leading-6 text-white/40">Complete one timed mock. VISION will separate concept gaps, pace, accuracy, and weak prerequisites.</p><Link href="/student/dashboard" className="btn-primary mt-6">View assignments</Link></div>;
+    return (
+      <EmptyState
+        icon={Trophy}
+        title="Your scorecard starts with a baseline"
+        description="Complete one timed mock to see accuracy, pace and concept gaps side by side."
+        action={<><Link href="/student/dashboard" className="btn-primary">View assigned mocks</Link><Link href="/student/practice" className="btn-ghost">Start practice</Link></>}
+        className="mx-auto max-w-xl py-16"
+      />
+    );
   }
 
   const average = Math.round(attempts.reduce((sum, attempt) => sum + attempt.score, 0) / attempts.length);
@@ -38,34 +48,103 @@ export default async function ScorecardPage() {
   const recentAverage = recent.reduce((sum, attempt) => sum + attempt.score, 0) / recent.length;
   const previousAverage = previous.length ? previous.reduce((sum, attempt) => sum + attempt.score, 0) / previous.length : recentAverage;
   const trend = Math.round(recentAverage - previousAverage);
+  const weakest = conceptStates.find((state) => state.mastery < 0.6);
 
   return (
-    <div className="space-y-7 pb-8">
-      <section className="card-surface flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-end sm:p-8">
-        <div><p className="section-title mb-2">Performance intelligence</p><h1 className="text-3xl font-black text-white">Your scorecard</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-white/45">Scores show outcomes. Concept evidence shows what to change next.</p></div>
-        <Link href="/student/coach" className="btn-primary"><BrainCircuit className="h-4 w-4" /> Turn insights into a plan</Link>
-      </section>
+    <div className="space-y-8">
+      <DashboardHero
+        eyebrow="Performance"
+        title="Your scorecard"
+        description="Scores show outcomes. Concept evidence shows what to change next."
+        icon={<BarChart3 className="h-5 w-5" />}
+        actions={<>
+          <Link href={weakest ? `/student/practice?exam=${encodeURIComponent(weakest.concept.examId)}&topic=${encodeURIComponent(weakest.concept.name)}` : "/student/practice"} className="btn-primary"><Target className="h-4 w-4" /> Practise weakest topic</Link>
+          <Link href="/student/coach" className="btn-ghost"><BrainCircuit className="h-4 w-4" /> Plan with coach</Link>
+        </>}
+      />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           { label: "Mocks", value: attempts.length, detail: "completed", icon: Target },
           { label: "Average", value: `${average}%`, detail: "all attempts", icon: BarChart3 },
           { label: "Best", value: `${best}%`, detail: "personal high", icon: Trophy },
           { label: "Accuracy", value: `${accuracy}%`, detail: `${totalCorrect}/${totalQuestions} correct`, icon: Award },
-          { label: "Avg time", value: `${averageMinutes}m`, detail: trend >= 0 ? `trend +${trend}` : `trend ${trend}`, icon: Clock3 },
-        ].map(({ label, value, detail, icon: Icon }) => <div key={label} className="stat-card"><Icon className="h-4 w-4 text-[#fda4af]/70" /><p className="mt-2 text-2xl font-black text-white">{value}</p><p className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{label}</p><p className="text-[10px] text-white/20">{detail}</p></div>)}
+          { label: "Avg time", value: `${averageMinutes}m`, detail: "per mock", icon: Clock3 },
+        ].map(({ label, value, detail, icon: Icon }) => (
+          <div key={label} className="stat-card">
+            <div className="flex items-center justify-between"><p className="stat-label">{label}</p><Icon className="h-4 w-4 text-white/30" /></div>
+            <p className="stat-value mt-2">{value}</p>
+            <p className="text-xs text-white/40">{detail}</p>
+          </div>
+        ))}
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
-        <div className="card-surface overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4"><div><h2 className="text-sm font-semibold text-white">Attempt history</h2><p className="mt-0.5 text-xs text-white/25">Most recent first</p></div><div className={cn("flex items-center gap-1 text-xs font-semibold", trend >= 0 ? "text-emerald-300" : "text-red-300")}>{trend >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}{trend >= 0 ? "+" : ""}{trend} recent</div></div>
-          <div className="divide-y divide-white/[0.05]">{attempts.map((attempt) => <Link key={attempt.id} href={`/student/results/${attempt.assignmentId}`} className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-white/[0.025]"><div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-black", attempt.score >= 70 ? "border-emerald-400/20 bg-emerald-400/8 text-emerald-300" : attempt.score >= 50 ? "border-amber-400/20 bg-amber-400/8 text-amber-300" : "border-red-400/20 bg-red-400/8 text-red-300")}>{attempt.score}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white/75">{attempt.assignment.mock.title}</p><p className="mt-1 truncate text-[10px] text-white/25">{EXAM_CATALOG[attempt.assignment.mock.examType]?.name ?? attempt.assignment.mock.examType}{attempt.assignment.mock.subject ? ` · ${attempt.assignment.mock.subject}` : ""}</p><div className="mt-2 flex items-center gap-3 text-[10px] text-white/30"><span>{attempt.correct}/{attempt.totalQuestions} correct</span><span>{Math.round(attempt.timeTakenSecs / 60)} min</span><span>{attempt.completedAt?.toLocaleDateString()}</span></div></div><ChevronRight className="h-4 w-4 text-white/15 transition-transform group-hover:translate-x-1 group-hover:text-[#fda4af]" /></Link>)}</div>
+      <section className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+        <div className="card-surface min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div><p className="section-title !mb-1">Attempt history</p><p className="text-xs text-white/40">Most recent first</p></div>
+            <span className={cn("badge", trend < 0 ? "badge-red" : "badge-white")}>
+              {trend >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+              {trend >= 0 ? "+" : ""}{trend} recent
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Mock</th>
+                  <th className="!text-right">Score</th>
+                  <th className="hidden !text-right sm:table-cell">Correct</th>
+                  <th className="hidden !text-right md:table-cell">Time</th>
+                  <th className="hidden !text-right md:table-cell">Date</th>
+                  <th className="w-8"><span className="sr-only">Open</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {attempts.map((attempt) => (
+                  <tr key={attempt.id} className="group">
+                    <td className="max-w-0 w-full">
+                      <Link href={`/student/results/${attempt.assignmentId}`} className="block">
+                        <span className="block truncate font-medium text-white">{attempt.assignment.mock.title}</span>
+                        <span className="block truncate text-xs text-white/40">{EXAM_CATALOG[attempt.assignment.mock.examType]?.name ?? attempt.assignment.mock.examType}{attempt.assignment.mock.subject ? ` · ${attempt.assignment.mock.subject}` : ""}</span>
+                      </Link>
+                    </td>
+                    <td className="text-right"><span className={cn("font-semibold tabular", attempt.score >= 50 ? "text-white" : "text-brand-ink")}>{attempt.score}%</span></td>
+                    <td className="hidden text-right tabular sm:table-cell">{attempt.correct}/{attempt.totalQuestions}</td>
+                    <td className="hidden text-right tabular md:table-cell">{Math.round(attempt.timeTakenSecs / 60)}m</td>
+                    <td className="hidden whitespace-nowrap text-right tabular md:table-cell">{attempt.completedAt?.toLocaleDateString()}</td>
+                    <td><Link href={`/student/results/${attempt.assignmentId}`} aria-label={`Review ${attempt.assignment.mock.title}`}><ChevronRight className="h-4 w-4 text-white/30 transition-colors group-hover:text-brand-ink" /></Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div className="card-surface p-5">
-          <div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold text-white">Concept mastery</h2><p className="mt-0.5 text-xs text-white/25">Lowest mastery first</p></div><BrainCircuit className="h-5 w-5 text-[#fda4af]/60" /></div>
-          <div className="mt-5 space-y-4">{conceptStates.length ? conceptStates.slice(0, 8).map((state) => { const value = Math.round(state.mastery * 100); return <div key={state.id}><div className="flex items-center justify-between gap-3"><p className="truncate text-xs font-medium text-white/55">{state.concept.name}</p><span className="shrink-0 text-[10px] text-white/25">{value}% · {state.evidenceCount} items</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]"><div className={cn("h-full rounded-full", value >= 70 ? "bg-emerald-400/70" : value >= 45 ? "bg-amber-400/70" : "bg-red-400/70")} style={{ width: `${value}%` }} /></div></div>; }) : <p className="py-10 text-center text-xs text-white/25">New concept evidence will appear after your next semantically tagged mock.</p>}</div>
-          <Link href="/student/coach" className="mt-6 flex items-center gap-2 text-xs font-semibold text-[#fda4af]">Diagnose prerequisites <ChevronRight className="h-3.5 w-3.5" /></Link>
+        <div className="card-surface flex flex-col p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="section-title !mb-1">Concept mastery</p><p className="text-xs text-white/40">Lowest mastery first</p></div>
+            <Link href="/student/graph" className="text-xs font-semibold text-white/60 link-underline hover:text-white">Open graph</Link>
+          </div>
+          {conceptStates.length ? (
+            <ul className="mt-5 space-y-4">
+              {conceptStates.slice(0, 8).map((state) => {
+                const value = Math.round(state.mastery * 100);
+                return (
+                  <li key={state.id}>
+                    <div className="flex items-center justify-between gap-3">
+                      <Link href={`/student/practice?exam=${encodeURIComponent(state.concept.examId)}&topic=${encodeURIComponent(state.concept.name)}`} className="truncate text-sm text-white/80 hover:text-white">{state.concept.name}</Link>
+                      <span className={cn("shrink-0 text-xs tabular", value < 60 ? "text-brand-ink" : "text-white/50")}>{value}% · {state.evidenceCount} items</span>
+                    </div>
+                    <div className="progress-track mt-2"><div className="progress-fill" style={{ width: `${value}%` }} /></div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-5 text-sm leading-6 text-white/50">Concept evidence appears after your next concept-tagged mock.</p>
+          )}
+          <Link href="/student/coach" className="mt-auto flex items-center gap-1 pt-6 text-xs font-semibold text-brand-ink">Diagnose prerequisites <ChevronRight className="h-3.5 w-3.5" /></Link>
         </div>
       </section>
     </div>

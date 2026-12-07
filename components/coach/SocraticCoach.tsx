@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, BookOpenCheck, BrainCircuit, Check,
+  ArrowRight, ArrowUp, BarChart3, BookOpenCheck, BrainCircuit, Check,
   CheckCircle2, ChevronRight, Clock3, Flame, Gauge, Lightbulb, Loader2,
-  MessageCircleQuestion, RefreshCw, Search, Send, Settings2, Sparkles,
-  Target, TrendingDown, TrendingUp, X,
+  MessageCircleQuestion, RefreshCw, RotateCcw, Search, Settings2, Square,
+  Target, TrendingDown, TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Markdown } from "@/components/ui/Markdown";
 import type { CoachMessageData, CoachSnapshot, CoachTopicData } from "@/lib/coach-types";
 import { CoachSetup } from "@/components/coach/CoachSetup";
 
@@ -20,12 +21,14 @@ const TABS = [
 
 type Tab = typeof TABS[number]["id"];
 
-const PLAN_COLORS: Record<string, string> = {
-  RECALL: "border-violet-400/20 bg-violet-400/[0.06] text-violet-300",
-  LEARN: "border-sky-400/20 bg-sky-400/[0.06] text-sky-300",
-  PRACTICE: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300",
-  REFLECT: "border-amber-400/20 bg-amber-400/[0.06] text-amber-300",
+const PLAN_BADGES: Record<string, string> = {
+  RECALL: "badge",
+  LEARN: "badge badge-red",
+  PRACTICE: "badge badge-white",
+  REFLECT: "badge",
 };
+
+const MAX_MESSAGE = 2000;
 
 export function SocraticCoach() {
   const [snapshot, setSnapshot] = useState<CoachSnapshot | null>(null);
@@ -95,10 +98,10 @@ export function SocraticCoach() {
   if (loadError || !snapshot) {
     return (
       <div className="card-surface mx-auto max-w-lg p-8 text-center">
-        <BrainCircuit className="mx-auto h-9 w-9 text-white/20" />
+        <span className="icon-box mx-auto"><BrainCircuit className="h-5 w-5" /></span>
         <p className="mt-4 text-sm font-semibold text-white">Coach unavailable</p>
-        <p className="mt-1 text-xs text-white/40">{loadError}</p>
-        <button className="btn-primary mx-auto mt-5 px-4 py-2 text-xs" onClick={() => load()}><RefreshCw className="h-3.5 w-3.5" /> Try again</button>
+        <p className="mt-1 text-xs text-neutral-500">{loadError}</p>
+        <button className="btn-primary mx-auto mt-5 px-4 text-xs" onClick={() => load()}><RefreshCw className="h-3.5 w-3.5" /> Try again</button>
       </div>
     );
   }
@@ -115,39 +118,37 @@ export function SocraticCoach() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="card-surface overflow-hidden p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+      <div className="dashboard-hero">
+        <div className="dashboard-hero-glow" />
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#fb7185]/25 bg-[#f43f5e]/12">
-              <BrainCircuit className="h-5 w-5 text-[#fda4af]" />
-            </div>
-            <div>
+            <div className="dashboard-hero-icon"><BrainCircuit className="h-5 w-5" /></div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-black text-white">Socratic Coach</h1>
-                <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">LIVE PLAN</span>
+                <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">Socratic Coach</h1>
+                <span className="badge badge-red"><span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-brand" />Live plan</span>
               </div>
-              <p className="mt-1 text-sm text-white/45">
-                {snapshot.exam?.name ?? snapshot.profile.targetExam} · {snapshot.profile.currentLevel.toLowerCase()} · {snapshot.profile.dailyStudyMinutes} min/day
+              <p className="mt-1 text-sm text-neutral-400">
+                {snapshot.exam?.name ?? snapshot.profile.targetExam} · <span className="capitalize">{snapshot.profile.currentLevel.toLowerCase()}</span> · {snapshot.profile.dailyStudyMinutes} min/day
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {analytics.daysRemaining !== null && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-right">
-                <p className="text-sm font-bold text-white">{analytics.daysRemaining}</p>
-                <p className="text-[9px] uppercase tracking-widest text-white/30">days left</p>
+              <div className="rounded-xl border border-line-strong bg-canvas-raised px-3 py-1.5 text-right">
+                <p className="tabular text-base font-semibold text-white">{analytics.daysRemaining}</p>
+                <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-neutral-500">days left</p>
               </div>
             )}
-            <button onClick={() => setEditingProfile(true)} className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-white/35 transition-all hover:border-white/20 hover:text-white" title="Coach settings">
+            <button onClick={() => setEditingProfile(true)} className="btn-ghost h-11 w-11 p-0" aria-label="Coach settings" data-tooltip="Coach settings">
               <Settings2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="mt-5 flex w-full gap-1 rounded-xl border border-white/[0.07] bg-black/20 p-1 sm:w-fit">
+        <div className="segmented relative mt-6 flex w-full sm:w-fit" role="tablist" aria-label="Coach sections">
           {TABS.map(({ id, label, icon: Icon }) => (
-            <button key={id} onClick={() => setTab(id)} className={cn("flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all sm:flex-none", tab === id ? "bg-white text-slate-950" : "text-white/35 hover:bg-white/[0.04] hover:text-white/70")}>
+            <button key={id} role="tab" aria-selected={tab === id} data-active={tab === id} onClick={() => setTab(id)} className="flex flex-1 items-center justify-center gap-2 sm:flex-none sm:px-5">
               <Icon className="h-3.5 w-3.5" /> {label}
             </button>
           ))}
@@ -203,6 +204,7 @@ function Overview({ snapshot, doneTasks, toggleTask, planMinutes, doneMinutes, o
   const [checkingIn, setCheckingIn] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const checkedInToday = snapshot.latestCheckIn?.createdAt.slice(0, 10) === today;
+  const planPercent = planMinutes ? Math.round(doneMinutes / planMinutes * 100) : 0;
 
   async function checkIn() {
     setCheckingIn(true);
@@ -225,82 +227,91 @@ function Overview({ snapshot, doneTasks, toggleTask, planMinutes, doneMinutes, o
 
   return (
     <div className="space-y-6">
-      {/* Readiness + stats */}
       <div className="grid gap-4 lg:grid-cols-[1.15fr_2.85fr]">
         <div className="card-surface flex items-center gap-5 p-5">
-          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(#ff6b78 ${analytics.readiness}%, rgba(255,255,255,0.07) 0)` }}>
-            <div className="flex h-[78px] w-[78px] flex-col items-center justify-center rounded-full bg-[#0c0f19]">
-              <span className="text-2xl font-black text-white">{analytics.readiness}</span>
-              <span className="text-[9px] uppercase tracking-widest text-white/25">readiness</span>
+          <div
+            className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full"
+            style={{ background: `conic-gradient(var(--red) ${analytics.readiness}%, var(--surface-3) 0)` }}
+            role="img"
+            aria-label={`Exam readiness ${analytics.readiness} out of 100`}
+          >
+            <div className="flex h-[78px] w-[78px] flex-col items-center justify-center rounded-full bg-surface">
+              <span className="tabular text-2xl font-semibold tracking-tight text-white">{analytics.readiness}</span>
+              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-neutral-500">readiness</span>
             </div>
           </div>
           <div>
             <p className="text-sm font-semibold text-white">Exam readiness</p>
-            <p className="mt-1 text-xs leading-5 text-white/40">Weighted from scores, syllabus, assignment completion, and confidence.</p>
+            <p className="mt-1 text-xs leading-5 text-neutral-500">Weighted from scores, syllabus coverage, assignment completion and confidence.</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {stats.map(({ label, value, detail, icon: Icon }) => (
             <div key={label} className="stat-card min-w-0">
-              <Icon className="h-4 w-4 text-[#fda4af]/70" />
-              <p className="mt-3 text-xl font-black text-white">{value}</p>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-white/35">{label}</p>
-              <p className="mt-1 truncate text-[10px] text-white/20">{detail}</p>
+              <div className="flex items-center justify-between">
+                <span className="stat-label">{label}</span>
+                <Icon className="h-3.5 w-3.5 text-neutral-500" />
+              </div>
+              <p className="stat-value mt-2">{value}</p>
+              <p className="truncate text-[11px] text-neutral-500">{detail}</p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.7fr_0.8fr]">
-        {/* Daily plan */}
         <div className="card-surface overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+          <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
             <div>
               <p className="text-sm font-semibold text-white">Today’s adaptive plan</p>
-              <p className="mt-0.5 text-xs text-white/30">{doneMinutes}/{planMinutes} minutes completed</p>
+              <p className="tabular mt-0.5 text-xs text-neutral-500">{doneMinutes}/{planMinutes} minutes completed</p>
             </div>
-            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/[0.06]">
-              <div className="h-full rounded-full bg-[#f43f5e] transition-all" style={{ width: `${planMinutes ? Math.round(doneMinutes / planMinutes * 100) : 0}%` }} />
+            <div className="progress-track w-24 shrink-0">
+              <div className="progress-fill" style={{ width: `${planPercent}%` }} />
             </div>
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-line">
             {plan.map((item) => {
               const done = doneTasks.includes(item.id);
               const content = (
-                <div className="flex items-start gap-4 px-5 py-4">
-                  <button onClick={(event) => { event.preventDefault(); toggleTask(item.id); }} className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all", done ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300" : "border-white/12 bg-white/[0.03] text-transparent hover:border-white/30")}>
+                <div className={cn("flex items-start gap-4 px-5 py-4 transition-colors", item.href && "hover:bg-surface-2")}>
+                  <button
+                    onClick={(event) => { event.preventDefault(); toggleTask(item.id); }}
+                    aria-label={done ? `Mark ${item.title} as not done` : `Mark ${item.title} as done`}
+                    aria-pressed={done}
+                    className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors", done ? "border-white bg-white text-black" : "border-line-strong bg-canvas-raised text-transparent hover:border-line-hover")}
+                  >
                     <Check className="h-3.5 w-3.5" />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={cn("rounded-md border px-1.5 py-0.5 text-[9px] font-bold tracking-widest", PLAN_COLORS[item.type] ?? "border-white/10 text-white/40")}>{item.type}</span>
-                      <p className={cn("text-sm font-semibold", done ? "text-white/30 line-through" : "text-white")}>{item.title}</p>
+                      <span className={cn(PLAN_BADGES[item.type] ?? "badge", "font-mono text-[9.5px] tracking-[0.12em]")}>{item.type}</span>
+                      <p className={cn("text-sm font-medium", done ? "text-neutral-600 line-through" : "text-white")}>{item.title}</p>
                     </div>
-                    <p className="mt-1 text-xs leading-5 text-white/35">{item.detail}</p>
+                    <p className="mt-1 text-xs leading-5 text-neutral-500">{item.detail}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1 text-[10px] text-white/25"><Clock3 className="h-3 w-3" /> {item.minutes}m</div>
-                  {item.href && <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/20" />}
+                  <div className="tabular flex shrink-0 items-center gap-1 text-[11px] text-neutral-500"><Clock3 className="h-3 w-3" /> {item.minutes}m</div>
+                  {item.href && <ChevronRight className="mt-1 hidden h-4 w-4 shrink-0 text-neutral-600 sm:block" />}
                 </div>
               );
-              return item.href ? <Link key={item.id} href={item.href}>{content}</Link> : <div key={item.id}>{content}</div>;
+              return item.href ? <Link key={item.id} href={item.href} className="block">{content}</Link> : <div key={item.id}>{content}</div>;
             })}
           </div>
         </div>
 
-        {/* Check-in */}
         <div className="card-surface p-5">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold text-white">Daily check-in</p>
-              <p className="mt-0.5 text-xs text-white/30">{analytics.checkInStreak} day reflection streak</p>
+              <p className="mt-0.5 text-xs text-neutral-500">{analytics.checkInStreak} day reflection streak</p>
             </div>
-            <Flame className={cn("h-5 w-5", analytics.checkInStreak ? "text-amber-400" : "text-white/15")} />
+            <Flame className={cn("h-5 w-5", analytics.checkInStreak ? "text-brand-ink" : "text-neutral-700")} />
           </div>
           {checkedInToday ? (
-            <div className="mt-6 rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.06] p-5 text-center">
-              <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-300" />
+            <div className="mt-6 rounded-xl border border-line-strong bg-canvas-raised p-5 text-center">
+              <CheckCircle2 className="mx-auto h-7 w-7 text-white" />
               <p className="mt-2 text-sm font-semibold text-white">Checked in today</p>
-              <p className="mt-1 text-xs text-white/35">Your coach will use this context in its next response.</p>
+              <p className="mt-1 text-xs text-neutral-500">Your coach will use this context in its next response.</p>
             </div>
           ) : (
             <div className="mt-5 space-y-4">
@@ -308,52 +319,51 @@ function Overview({ snapshot, doneTasks, toggleTask, planMinutes, doneMinutes, o
               <MetricPicker label="Energy" value={energy} onChange={setEnergy} low="Drained" high="Sharp" />
               <MetricPicker label="Confidence" value={confidence} onChange={setConfidence} low="Unsure" high="Ready" />
               <label className="block">
-                <span className="text-[10px] text-white/30">Minutes studied today</span>
+                <span className="eyebrow">Minutes studied today</span>
                 <input className="input-field mt-1.5 text-xs" type="number" min={0} max={1440} value={studiedMinutes} onChange={(event) => setStudiedMinutes(Number(event.target.value))} />
               </label>
               <input className="input-field text-xs" placeholder="What helped or blocked you? (optional)" value={note} onChange={(event) => setNote(event.target.value)} />
-              <button className="btn-primary w-full justify-center py-2 text-xs" onClick={checkIn} disabled={checkingIn}>{checkingIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save check-in"}</button>
+              <button className="btn-primary w-full text-xs" onClick={checkIn} disabled={checkingIn}>{checkingIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save check-in"}</button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Priorities */}
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <div className="card-surface p-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-white">Highest-leverage topics</p>
-              <p className="mt-0.5 text-xs text-white/30">Low mastery + low confidence + tested performance</p>
+              <p className="mt-0.5 text-xs text-neutral-500">Low mastery, low confidence and tested performance</p>
             </div>
-            <button className="text-xs text-[#fda4af]/70 hover:text-[#fecdd3]" onClick={onOpenCoach}>Discuss with coach →</button>
+            <button className="link-underline flex items-center gap-1 text-xs font-medium text-brand-ink" onClick={onOpenCoach}>Discuss with coach <ArrowRight className="h-3 w-3" /></button>
           </div>
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-3.5">
             {priority.length ? priority.slice(0, 4).map((topic, index) => (
               <div key={topic.id} className="flex items-center gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-[10px] font-bold text-white/25">{index + 1}</span>
+                <span className="tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-canvas-raised font-mono text-[11px] text-neutral-400">{index + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex justify-between gap-3"><p className="truncate text-xs font-medium text-white/70">{topic.name}</p><span className="text-[10px] text-white/25">{topic.mastery}% mastery</span></div>
-                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-[#f43f5e]/70" style={{ width: `${topic.mastery}%` }} /></div>
+                  <div className="flex justify-between gap-3"><p className="truncate text-xs font-medium text-neutral-200">{topic.name}</p><span className="tabular shrink-0 text-[11px] text-neutral-500">{topic.mastery}% mastery</span></div>
+                  <div className="progress-track mt-1.5 h-1"><div className="progress-fill" style={{ width: `${topic.mastery}%` }} /></div>
                 </div>
               </div>
-            )) : <p className="py-6 text-center text-xs text-white/25">Track syllabus topics to reveal priorities.</p>}
+            )) : <p className="py-6 text-center text-xs text-neutral-500">Track syllabus topics to reveal priorities.</p>}
           </div>
         </div>
 
-        <div className="card-surface p-5">
-          <Lightbulb className="h-5 w-5 text-amber-300/70" />
+        <div className="card-surface card-accent p-5">
+          <span className="icon-box h-9 w-9 p-0"><Lightbulb className="h-4 w-4" /></span>
           <p className="mt-3 text-sm font-semibold text-white">Coach observation</p>
-          <p className="mt-2 text-xs leading-6 text-white/40">
+          <p className="mt-2 text-[13px] leading-6 text-neutral-400">
             {analytics.completedMocks === 0
               ? "You have no completed mock baseline yet. Complete one timed mock so the coach can separate knowledge gaps from execution issues."
               : analytics.scoreTrend < 0
                 ? `Your recent average is ${Math.abs(analytics.scoreTrend)} points below the prior set. Review the error pattern before increasing volume.`
                 : analytics.syllabusProgress < 40
-                  ? "Performance data is useful, but syllabus coverage is still the main constraint. Prioritize breadth before adding more full mocks."
+                  ? "Performance data is useful, but syllabus coverage is still the main constraint. Prioritise breadth before adding more full mocks."
                   : `Your strongest signal is ${analytics.accuracy}% accuracy. The next gain should come from your highest-priority topic, not random extra questions.`}
           </p>
-          <button className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#fda4af]" onClick={onOpenCoach}>Think this through <ArrowRight className="h-3.5 w-3.5" /></button>
+          <button className="mt-4 flex items-center gap-2 text-xs font-semibold text-brand-ink transition-colors hover:text-white" onClick={onOpenCoach}>Think this through <ArrowRight className="h-3.5 w-3.5" /></button>
         </div>
       </div>
     </div>
@@ -363,9 +373,21 @@ function Overview({ snapshot, doneTasks, toggleTask, planMinutes, doneMinutes, o
 function MetricPicker({ label, value, onChange, low, high }: { label: string; value: number; onChange: (value: number) => void; low: string; high: string }) {
   return (
     <div>
-      <div className="mb-2 flex justify-between text-[10px] text-white/30"><span>{label}</span><span>{value}/5</span></div>
-      <div className="flex gap-1.5">
-        {[1, 2, 3, 4, 5].map((number) => <button key={number} onClick={() => onChange(number)} className={cn("h-2 flex-1 rounded-full transition-all", number <= value ? "bg-[#f43f5e]" : "bg-white/[0.07]")} title={number === 1 ? low : number === 5 ? high : String(number)} />)}
+      <div className="mb-2 flex justify-between"><span className="eyebrow">{label}</span><span className="tabular font-mono text-[11px] text-neutral-400">{value}/5</span></div>
+      <div className="flex gap-1.5" role="radiogroup" aria-label={label}>
+        {[1, 2, 3, 4, 5].map((number) => (
+          <button
+            key={number}
+            role="radio"
+            aria-checked={value === number}
+            aria-label={`${label} ${number}${number === 1 ? ` (${low})` : number === 5 ? ` (${high})` : ""}`}
+            onClick={() => onChange(number)}
+            className="group flex h-5 flex-1 items-center"
+            title={number === 1 ? low : number === 5 ? high : String(number)}
+          >
+            <span className={cn("h-1.5 w-full rounded-full transition-colors", number <= value ? "bg-brand" : "bg-surface-3 group-hover:bg-line-hover")} />
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -386,36 +408,45 @@ function SyllabusTracker({ topics, search, setSearch, updatingTopic, updateTopic
       <div className="card-surface p-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <p className="text-sm font-semibold text-white">Syllabus command center</p>
-            <p className="mt-1 text-xs text-white/35">Track coverage and confidence separately—finishing a chapter is not the same as mastering it.</p>
+            <p className="text-sm font-semibold text-white">Syllabus tracker</p>
+            <p className="mt-1 max-w-lg text-xs leading-5 text-neutral-500">Track coverage and confidence separately. Finishing a chapter is not the same as mastering it.</p>
           </div>
           <div className="flex items-center gap-4">
-            <div className="text-right"><p className="text-2xl font-black text-white">{syllabusProgress}%</p><p className="text-[9px] uppercase tracking-widest text-white/25">overall coverage</p></div>
-            <div className="h-12 w-1.5 overflow-hidden rounded-full bg-white/[0.06]"><div className="w-full rounded-full bg-[#f43f5e]" style={{ height: `${syllabusProgress}%`, marginTop: `${100 - syllabusProgress}%` }} /></div>
+            <div className="text-right"><p className="tabular text-2xl font-semibold tracking-tight text-white">{syllabusProgress}%</p><p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-neutral-500">overall coverage</p></div>
+            <div className="flex h-12 w-1.5 flex-col justify-end overflow-hidden rounded-full bg-surface-3"><div className="w-full rounded-full bg-brand transition-[height] duration-700 ease-out-expo" style={{ height: `${syllabusProgress}%` }} /></div>
           </div>
         </div>
-        <div className="relative mt-5 max-w-sm"><Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/25" /><input className="input-field pl-9 text-xs" placeholder="Find a topic…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <div className="relative mt-5 max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" /><input className="input-field pl-9 text-xs" placeholder="Find a topic…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Find a topic" /></div>
       </div>
+
+      {filtered.length === 0 && <p className="card-surface p-8 text-center text-xs text-neutral-500">No topics match “{search}”.</p>}
 
       <div className="grid gap-3 lg:grid-cols-2">
         {filtered.map((topic) => (
-          <div key={topic.id} className="card-surface p-5">
+          <div key={topic.id} className="card-surface p-5 transition-colors hover:border-line-strong">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0"><p className="truncate text-sm font-semibold text-white/80">{topic.name}</p><p className="mt-1 text-[10px] text-white/25">{topic.minutesStudied} min logged · {topic.attempts} tested attempt{topic.attempts === 1 ? "" : "s"}</p></div>
-              {updatingTopic === topic.id ? <Loader2 className="h-4 w-4 animate-spin text-white/25" /> : topic.testedScore !== null && <span className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] text-white/45">Tested {topic.testedScore}%</span>}
+              <div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{topic.name}</p><p className="tabular mt-1 text-[11px] text-neutral-500">{topic.minutesStudied} min logged · {topic.attempts} tested attempt{topic.attempts === 1 ? "" : "s"}</p></div>
+              {updatingTopic === topic.id ? <Loader2 className="h-4 w-4 animate-spin text-neutral-500" /> : topic.testedScore !== null && <span className="badge tabular">Tested {topic.testedScore}%</span>}
             </div>
 
             <div className="mt-5">
-              <div className="mb-2 flex justify-between text-[10px] text-white/35"><span>Coverage</span><span>{topic.progress}%</span></div>
-              <input type="range" min={0} max={100} step={5} value={topic.progress} onChange={(event) => updateTopicLocally(topic.id, Number(event.target.value))} onPointerUp={() => updateTopic(topic.id, { progress: topic.progress })} onKeyUp={() => updateTopic(topic.id, { progress: topic.progress })} className="w-full accent-[#f43f5e]" />
+              <div className="mb-2 flex justify-between"><span className="eyebrow">Coverage</span><span className="tabular font-mono text-[11px] text-neutral-300">{topic.progress}%</span></div>
+              <input type="range" min={0} max={100} step={5} value={topic.progress} aria-label={`${topic.name} coverage`} onChange={(event) => updateTopicLocally(topic.id, Number(event.target.value))} onPointerUp={() => updateTopic(topic.id, { progress: topic.progress })} onKeyUp={() => updateTopic(topic.id, { progress: topic.progress })} className="w-full accent-brand" />
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-4">
-              <div><p className="mb-2 text-[10px] text-white/35">Confidence</p><div className="flex gap-1">{[1, 2, 3, 4, 5].map((level) => <button key={level} onClick={() => updateTopic(topic.id, { confidence: level })} className={cn("flex h-6 w-6 items-center justify-center rounded-md border text-[10px] transition-all", level <= topic.confidence ? "border-[#fb7185]/35 bg-[#f43f5e]/15 text-[#fecdd3]" : "border-white/[0.07] text-white/20 hover:border-white/20")}>{level}</button>)}</div></div>
-              <button onClick={() => updateTopic(topic.id, { minutesDelta: 25 })} className="mt-5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-medium text-white/35 transition-all hover:border-white/20 hover:text-white">+ log 25m</button>
+            <div className="mt-4 flex items-end justify-between gap-4">
+              <div>
+                <p className="eyebrow mb-2">Confidence</p>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <button key={level} onClick={() => updateTopic(topic.id, { confidence: level })} aria-label={`Confidence ${level} of 5`} aria-pressed={level <= topic.confidence} className={cn("tabular flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] transition-colors", level <= topic.confidence ? "border-brand/40 bg-brand/10 text-white" : "border-line-strong text-neutral-600 hover:border-line-hover hover:text-neutral-300")}>{level}</button>
+                  ))}
+                </div>
+              </div>
+              <button onClick={() => updateTopic(topic.id, { minutesDelta: 25 })} className="btn-ghost min-h-0 px-2.5 py-1.5 text-[11px] font-medium">+ Log 25m</button>
             </div>
 
-            <div className="mt-4 flex items-center justify-between border-t border-white/[0.05] pt-3"><span className="text-[10px] text-white/25">Coach mastery estimate</span><span className={cn("text-xs font-bold", topic.mastery >= 70 ? "text-emerald-300" : topic.mastery >= 40 ? "text-amber-300" : "text-rose-300")}>{topic.mastery}%</span></div>
+            <div className="mt-4 flex items-center justify-between border-t border-line pt-3"><span className="text-[11px] text-neutral-500">Coach mastery estimate</span><span className={cn("tabular text-xs font-semibold", topic.mastery >= 70 ? "text-white" : topic.mastery >= 40 ? "text-neutral-300" : "text-brand-ink")}>{topic.mastery}%</span></div>
           </div>
         ))}
       </div>
@@ -423,23 +454,53 @@ function SyllabusTracker({ topics, search, setSearch, updatingTopic, updateTopic
   );
 }
 
+function CoachAvatar({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand/40 bg-brand/10 text-brand-ink", className)} aria-hidden>
+      <BrainCircuit className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
 function CoachConversation({ snapshot, setSnapshot }: { snapshot: CoachSnapshot; setSnapshot: React.Dispatch<React.SetStateAction<CoachSnapshot | null>> }) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; text: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const messages = useMemo(() => snapshot.messages ?? [], [snapshot.messages]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages, sending, failure]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  const resizeInput = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  };
 
   async function send(text?: string) {
-    const content = (text ?? input).trim();
+    const content = (text ?? input).trim().slice(0, MAX_MESSAGE);
     if (!content || sending) return;
     const optimistic: CoachMessageData = { id: `temp-${Date.now()}`, role: "user", content, createdAt: new Date().toISOString() };
     setSnapshot((current) => current ? { ...current, messages: [...current.messages, optimistic] } : current);
     setInput("");
+    setFailure(null);
     setSending(true);
+    stickRef.current = true;
+    requestAnimationFrame(() => resizeInput(inputRef.current));
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -450,14 +511,25 @@ function CoachConversation({ snapshot, setSnapshot }: { snapshot: CoachSnapshot;
     } catch (error) {
       setSnapshot((current) => current ? { ...current, messages: current.messages.filter((item) => item.id !== optimistic.id) } : current);
       if (error instanceof Error && error.name === "AbortError") setInput(content);
-    } finally { abortRef.current = null; setSending(false); }
+      else setFailure({ message: error instanceof Error ? error.message : "Coach could not respond", text: content });
+    } finally {
+      abortRef.current = null;
+      setSending(false);
+      requestAnimationFrame(() => {
+        resizeInput(inputRef.current);
+        inputRef.current?.focus();
+      });
+    }
   }
 
   async function clearChat() {
     setClearing(true);
     try {
       const response = await fetch("/api/coach/chat", { method: "DELETE" });
-      if (response.ok) setSnapshot((current) => current ? { ...current, messages: [] } : current);
+      if (response.ok) {
+        setSnapshot((current) => current ? { ...current, messages: [] } : current);
+        setFailure(null);
+      }
     } finally { setClearing(false); }
   }
 
@@ -468,41 +540,163 @@ function CoachConversation({ snapshot, setSnapshot }: { snapshot: CoachSnapshot;
     "Ask me a retrieval question",
   ];
 
+  const context = [
+    { label: "Priority", value: snapshot.analytics?.priorityTopics[0]?.name ?? "Build baseline" },
+    { label: "Readiness", value: `${snapshot.analytics?.readiness ?? 0}%` },
+    { label: "Daily budget", value: `${snapshot.profile?.dailyStudyMinutes ?? 0} min` },
+    { label: "Energy", value: snapshot.latestCheckIn ? `${snapshot.latestCheckIn.energy}/5` : "Not checked in" },
+  ];
+
+  const resetButton = (
+    <button onClick={clearChat} disabled={clearing || sending || !messages.length} className="flex items-center gap-1.5 text-[11px] text-neutral-500 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-40">
+      {clearing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />} Reset conversation
+    </button>
+  );
+
   return (
-    <div className="grid min-h-[650px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#090b13] lg:grid-cols-[280px_1fr]">
-      <aside className="border-b border-white/[0.07] bg-[#0c0e18] p-5 lg:border-b-0 lg:border-r">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fb7185]/25 bg-[#f43f5e]/12"><BrainCircuit className="h-5 w-5 text-[#fda4af]" /></div>
-        <p className="mt-4 text-sm font-bold text-white">How this coach works</p>
-        <p className="mt-2 text-xs leading-6 text-white/35">It uses questions to expose the real bottleneck before changing your plan. It sees your scores, syllabus, pace, check-ins, and target—but does not invent data.</p>
-        <div className="mt-5 space-y-2">
-          {[{ label: "Priority", value: snapshot.analytics?.priorityTopics[0]?.name ?? "Build baseline" }, { label: "Readiness", value: `${snapshot.analytics?.readiness ?? 0}%` }, { label: "Daily budget", value: `${snapshot.profile?.dailyStudyMinutes ?? 0} min` }, { label: "Current energy", value: snapshot.latestCheckIn ? `${snapshot.latestCheckIn.energy}/5` : "Not checked in" }].map((item) => <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3"><p className="text-[9px] uppercase tracking-widest text-white/20">{item.label}</p><p className="mt-1 truncate text-xs font-medium text-white/60">{item.value}</p></div>)}
+    <div className="flex h-[calc(100dvh-17rem)] min-h-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-lg)] md:h-[calc(100vh-15rem)]">
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-line bg-canvas-raised lg:flex">
+        <div className="border-b border-line p-5">
+          <span className="icon-box h-10 w-10 p-0"><BrainCircuit className="h-4 w-4" /></span>
+          <p className="mt-4 text-sm font-semibold text-white">How this coach works</p>
+          <p className="mt-2 text-xs leading-5 text-neutral-500">It asks questions to expose the real bottleneck before changing your plan. It sees your scores, syllabus, pace, check-ins and target, and never invents data.</p>
         </div>
-        <button onClick={clearChat} disabled={clearing || !messages.length} className="mt-5 flex items-center gap-2 text-[10px] text-white/25 transition-colors hover:text-white disabled:opacity-30">{clearing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Reset conversation</button>
+        <p className="eyebrow px-5 pb-2 pt-5">Context in use</p>
+        <dl className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-4 scrollbar-hide">
+          {context.map((item) => (
+            <div key={item.label} className="rounded-lg border border-line bg-surface px-3 py-2.5">
+              <dt className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-neutral-600">{item.label}</dt>
+              <dd className="mt-0.5 truncate text-xs font-medium text-neutral-200" title={item.value}>{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="border-t border-line px-5 py-3">{resetButton}</div>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
-        <div className="border-b border-white/[0.06] px-5 py-4"><p className="text-sm font-semibold text-white">Coach conversation</p><p className="mt-0.5 text-[10px] text-white/25">One useful question at a time · grounded in your progress</p></div>
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {!messages.length && (
-            <div className="mx-auto max-w-lg py-12 text-center">
-              <Sparkles className="mx-auto h-7 w-7 text-[#fda4af]/50" />
-              <p className="mt-4 text-sm font-semibold text-white">Let’s find the actual constraint</p>
-              <p className="mt-2 text-xs leading-6 text-white/35">Choose a starting point. The coach will ask before prescribing, then turn the answer into one concrete next step.</p>
-              <div className="mt-6 grid gap-2 sm:grid-cols-2">{prompts.map((prompt) => <button key={prompt} onClick={() => send(prompt)} className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-3 text-left text-xs text-white/45 transition-all hover:border-[#fb7185]/30 hover:bg-[#f43f5e]/8 hover:text-white">{prompt}</button>)}</div>
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <CoachAvatar className="h-8 w-8" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">Coach conversation</p>
+              <p className="truncate text-[11px] text-neutral-500">One useful question at a time, grounded in your progress</p>
+            </div>
+          </div>
+          {sending ? (
+            <span className="flex shrink-0 items-center gap-2 text-[11px] text-neutral-500"><span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-brand" />Thinking</span>
+          ) : (
+            <div className="shrink-0 lg:hidden">{resetButton}</div>
+          )}
+        </header>
+
+        <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2 scrollbar-hide lg:hidden">
+          {context.map((item) => (
+            <span key={item.label} className="badge shrink-0 font-normal"><span className="text-neutral-500">{item.label}</span><span className="max-w-[9rem] truncate text-neutral-200">{item.value}</span></span>
+          ))}
+        </div>
+
+        <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          {!messages.length && !sending ? (
+            <div className="mx-auto flex min-h-full max-w-lg animate-fade-up flex-col justify-center py-4 text-center">
+              <CoachAvatar className="mx-auto h-12 w-12 rounded-xl [&>svg]:h-5 [&>svg]:w-5" />
+              <h2 className="mt-4 text-lg font-semibold tracking-tight text-white">Find the actual constraint</h2>
+              <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-6 text-neutral-500">Pick a starting point. The coach asks before it prescribes, then turns your answer into one concrete next step.</p>
+              <div className="mt-6 grid gap-2 text-left sm:grid-cols-2">
+                {prompts.map((prompt) => (
+                  <button key={prompt} onClick={() => send(prompt)} className="rounded-lg border border-line px-3 py-2.5 text-[12.5px] leading-snug text-neutral-400 transition-colors hover:border-brand/50 hover:bg-brand/5 hover:text-white">
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-6">
+              {messages.map((message) => <CoachMessage key={message.id} message={message} />)}
+              {sending && (
+                <div className="flex gap-3 animate-fade-in">
+                  <CoachAvatar className="mt-0.5" />
+                  <span className="flex h-7 items-center gap-1" aria-label="Coach is thinking">
+                    {[0, 1, 2].map((dot) => <span key={dot} className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: `${dot * 160}ms` }} />)}
+                  </span>
+                </div>
+              )}
+              {failure && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/5 px-4 py-3 text-[13px] animate-fade-in">
+                  <span className="text-neutral-300">{failure.message}</span>
+                  <button type="button" onClick={() => send(failure.text)} className="btn-ghost min-h-0 shrink-0 gap-1.5 px-3 py-1.5 text-xs"><RotateCcw className="h-3.5 w-3.5" />Retry</button>
+                </div>
+              )}
             </div>
           )}
-          {messages.map((message) => <div key={message.id} className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}><div className={cn("max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6", message.role === "user" ? "rounded-tr-sm bg-[#f43f5e] text-white" : "rounded-tl-sm border border-white/[0.07] bg-white/[0.035] text-white/65")}>{message.content}</div></div>)}
-          {sending && <div className="flex justify-start"><div className="flex items-center gap-1 rounded-2xl rounded-tl-sm border border-white/[0.07] bg-white/[0.035] px-4 py-3">{[0, 1, 2].map((item) => <span key={item} className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/25" style={{ animationDelay: `${item * 120}ms` }} />)}</div></div>}
-          <div ref={endRef} />
         </div>
-        <div className="border-t border-white/[0.06] p-4">
-          <div className="flex items-end gap-2"><textarea className="input-field min-h-[44px] flex-1 resize-none text-sm" rows={1} maxLength={2000} placeholder="Describe what feels stuck, or ask for a plan…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }} disabled={sending} />{sending ? <button onClick={() => abortRef.current?.abort()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-red-400/25 bg-red-400/10 text-red-300"><X className="h-4 w-4" /></button> : <button onClick={() => send()} disabled={!input.trim()} className="btn-primary h-11 w-11 shrink-0 justify-center p-0 disabled:opacity-30"><Send className="h-4 w-4" /></button>}</div>
+
+        <div className="border-t border-line px-4 pb-4 pt-3 sm:px-8">
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-canvas-raised p-2 transition-colors focus-within:border-brand/60">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                maxLength={MAX_MESSAGE}
+                placeholder="Describe what feels stuck, or ask for a plan…"
+                aria-label="Message the coach"
+                value={input}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  resizeInput(event.target);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+                disabled={sending}
+                className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed text-white outline-none placeholder:text-neutral-600 disabled:opacity-60"
+              />
+              {sending ? (
+                <button type="button" onClick={() => abortRef.current?.abort()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-brand/50 bg-brand/10 text-brand-ink transition-colors hover:bg-brand/20" aria-label="Stop response">
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                </button>
+              ) : (
+                <button type="button" onClick={() => send()} disabled={!input.trim()} className="btn-primary h-9 min-h-0 w-9 shrink-0 p-0 disabled:opacity-30" aria-label="Send message">
+                  <ArrowUp className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <p className="mt-2 hidden text-center text-[10.5px] text-neutral-600 sm:block">Enter to send · Shift + Enter for a new line · The coach can make mistakes, so check important facts.</p>
+          </div>
         </div>
+      </section>
+    </div>
+  );
+}
+
+function CoachMessage({ message }: { message: CoachMessageData }) {
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end animate-fade-in">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-line-strong bg-surface-3 px-4 py-2.5 text-sm leading-relaxed text-white">
+          {message.content}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex gap-3 animate-fade-in">
+      <CoachAvatar className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <Markdown>{message.content}</Markdown>
       </div>
     </div>
   );
 }
 
 function CoachLoading() {
-  return <div className="space-y-4"><div className="card-surface h-32 animate-pulse" /><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="card-surface h-28 animate-pulse" />)}</div><div className="grid gap-4 lg:grid-cols-2"><div className="card-surface h-96 animate-pulse" /><div className="card-surface h-96 animate-pulse" /></div></div>;
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading coach">
+      <div className="skeleton h-36 rounded-2xl" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="skeleton h-28 rounded-[14px]" />)}</div>
+      <div className="grid gap-4 lg:grid-cols-2"><div className="skeleton h-96 rounded-[14px]" /><div className="skeleton h-96 rounded-[14px]" /></div>
+    </div>
+  );
 }

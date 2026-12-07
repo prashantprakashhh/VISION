@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Adaptive exam preparation, focused study, cited AI tutoring, and progress coaching.",
     start_url: "/",
     display: "standalone",
-    background_color: "#080405",
-    theme_color: "#080405",
+    background_color: "#050505",
+    theme_color: "#050505",
     orientation: "portrait-primary",
     categories: ["education", "productivity"],
     icons: [

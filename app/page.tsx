@@ -1,299 +1,291 @@
 import { auth } from "@/lib/google-auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { MarketingNav } from "@/components/layout/MarketingNav";
-import { VisionWordmark } from "@/components/brand/VisionMark";
 import {
-  ArrowRight, BookOpen, Brain, BrainCircuit, ChevronRight,
-  Focus, RefreshCw, Target,
+  ArrowRight, ArrowUpRight, Bot, BrainCircuit, ClipboardList, FileCheck2, Focus,
+  GitBranch, GraduationCap, Network, School, Sparkles, Target, Users,
 } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { MarketingNav } from "@/components/layout/MarketingNav";
+import { MarketingFooter } from "@/components/layout/MarketingFooter";
+import { GraphHero } from "@/components/marketing/GraphHero";
+import { curriculumGraph, validateCurriculumGraph } from "@/lib/curriculum/graph";
+import { BOARD_LIST } from "@/lib/curriculum";
+import { COMPETITIVE_EXAM_LIST } from "@/lib/exam-catalog";
 
-/* ─── Data ──────────────────────────────────────────────────────────────── */
-const EXAMS = [
-  "JEE Main", "JEE Advanced", "NEET UG", "NEET PG", "GATE", "CAT",
-  "GRE", "GMAT", "UPSC CSE", "USMLE Step 1", "SAT", "IELTS", "TOEFL",
-  "SSC CGL", "IBPS PO", "CUET", "CFA Level 1", "PLAB",
+const gradeRange = (grades: number[]) => `Class ${grades[0]}–${grades[grades.length - 1]}`;
+
+let graphStats: { topics: number; prerequisites: number; alignments: number; curricula: number; conforms: boolean } | null = null;
+
+function getGraphStats() {
+  if (graphStats) return graphStats;
+  const graph = curriculumGraph();
+  const report = validateCurriculumGraph(graph);
+  graphStats = {
+    topics: report.stats.topics,
+    prerequisites: report.stats.edges.PREREQUISITE_OF,
+    alignments: report.stats.edges.ALIGNS_WITH,
+    curricula: BOARD_LIST.reduce((sum, board) => sum + board.grades.length, 0),
+    conforms: report.conforms,
+  };
+  return graphStats;
+}
+
+const PIPELINE = [
+  { icon: Network, title: "Model the syllabus", text: "Every board, class, subject and topic is a SKOS concept. Prerequisites are derived from vertical progression and concept families, each edge carrying confidence and PROV provenance." },
+  { icon: Target, title: "Observe the learner", text: "Each answer updates mastery on the concept it was mapped to. Evidence accumulates per learner, so the graph reflects what this student actually knows." },
+  { icon: GitBranch, title: "Trace the root cause", text: "A weak topic is followed back along prerequisite edges, often across classes, to the earliest concept that is actually blocking progress." },
+  { icon: ClipboardList, title: "Act on it", text: "Mocks, practice sets, coaching and tutor sessions are generated against the diagnosed concepts, not against a generic chapter list." },
 ];
 
-const TUTOR_PROMISES = [
-  {
-    icon: BrainCircuit,
-    title: "Understands where you are",
-    desc: "Reads attempt evidence, mastery, confidence, deadlines, and study history before suggesting what to do next.",
-  },
-  {
-    icon: Focus,
-    title: "Protects the work",
-    desc: "Turns the plan into a focused, recoverable study block so good intentions become completed learning.",
-  },
-  {
-    icon: RefreshCw,
-    title: "Adapts after every session",
-    desc: "Uses practice, focus, and concept evidence to update readiness and shape the next useful action—not another generic schedule.",
-  },
+const FEATURES = [
+  { icon: FileCheck2, title: "Board-accurate mock papers", text: "Class 1 to 12 mocks for CBSE, ICSE and ISC with age-appropriate length, sections and marking, generated against the official topic map.", href: "/sign-up", span: "lg:col-span-2" },
+  { icon: Network, title: "Curriculum explorer", text: "Navigate the prerequisite graph for any class, see mastery overlaid on concepts, and jump straight into practice from a node.", href: "/sign-up", span: "" },
+  { icon: BrainCircuit, title: "Socratic coach", text: "Asks before it tells. Uses real scores, mastery and deadlines to choose the next question, never inventing progress.", href: "/sign-up", span: "" },
+  { icon: Bot, title: "Persona tutors", text: "Learn calculus from Ramanujan or optics from C. V. Raman. Streaming answers with proper maths rendering and cited curriculum evidence.", href: "/sign-up", span: "" },
+  { icon: Focus, title: "Protected focus", text: "Bounded study blocks with honest interruption tracking, so a plan turns into completed work.", href: "/sign-up", span: "" },
+  { icon: Users, title: "Teacher workspace", text: "Generate from your own documents with citations, assign deliberately, and read class-wide concept gaps rather than raw scores.", href: "/sign-up", span: "lg:col-span-2" },
 ];
 
-const STEPS = [
-  { n: "01", title: "Diagnose the real gap", desc: "VISION combines goals, confidence, concept evidence, focus history, and exam performance." },
-  { n: "02", title: "Protect a focused block", desc: "Follow a bounded daily plan with interruption tracking and honest recovery after pauses." },
-  { n: "03", title: "Practise with evidence", desc: "Use exam-style questions, cited study material, hints, and explanations to test understanding." },
-  { n: "04", title: "Adapt the next action", desc: "Mastery, prerequisites, errors, and review timing update what the student should do next." },
+const AUDIENCES = [
+  { icon: GraduationCap, title: "Students", text: "One clear next step every day, practice that targets the real gap, and progress you can trust." },
+  { icon: School, title: "Teachers", text: "Syllabus-mapped papers in minutes, cited to your material, with concept-level class analytics." },
+  { icon: Sparkles, title: "Schools", text: "A governed deployment with role-scoped data, auditable AI traces and an exportable curriculum graph." },
 ];
 
+const TURTLE = [
+  ["kg:cbse-g10/mathematics-quadratic-equations", ""],
+  ["  a", " skos:Concept, vis:Topic ;"],
+  ["  skos:prefLabel", ' "Quadratic Equations"@en ;'],
+  ["  skos:inScheme", " kg:scheme/CBSE_G10 ;"],
+  ["  skos:closeMatch", " kg:icse-g10/mathematics-quadratic-equations ."],
+  ["", ""],
+  ["kg:cbse-g9/mathematics-polynomials", ""],
+  ["  vis:prerequisiteOf", " kg:cbse-g10/mathematics-quadratic-equations ."],
+] as const;
 
-/* ─── Component ─────────────────────────────────────────────────────────── */
 export default async function HomePage() {
   const { userId } = await auth();
-
   if (userId) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) redirect("/onboarding");
-    if (user.role === "STUDENT") redirect("/student/dashboard");
-    if (user.role === "TEACHER") redirect("/teacher/dashboard");
-    if (user.role === "ADMIN") redirect("/admin/dashboard");
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (user?.role === "STUDENT") redirect("/student/dashboard");
+    if (user?.role === "TEACHER") redirect("/teacher/dashboard");
+    if (user?.role === "ADMIN") redirect("/admin/dashboard");
     redirect("/onboarding");
   }
 
+  const stats = getGraphStats();
+  const competitive = COMPETITIVE_EXAM_LIST.filter((exam) => exam.id !== "CUSTOM").map((exam) => exam.name);
+  const ticker = [...BOARD_LIST.map((board) => `${board.name} · ${gradeRange(board.grades)}`), ...competitive];
+
   return (
-    <div className="min-h-screen overflow-x-hidden text-white">
+    <div className="min-h-screen overflow-x-hidden">
+      <MarketingNav />
 
-      {/* ── Nav ─────────────────────────────────────────────────────────── */}
-      <MarketingNav currentPage="home" />
+      <main>
+        {/* Hero */}
+        <section className="relative">
+          <div className="grid-bg pointer-events-none absolute inset-0 opacity-60" />
+          <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1fr_1.05fr] lg:pb-28">
+            <div>
+              <Link href="#graph" className="group inline-flex animate-fade-up items-center gap-2 rounded-full border border-line-strong bg-surface py-1 pl-1 pr-3 text-xs text-neutral-300 transition-colors hover:border-line-hover">
+                <span className="rounded-full bg-brand/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-brand-ink">New</span>
+                Class 1–12 mocks for CBSE, ICSE &amp; ISC
+                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </Link>
 
-      {/* ── Hero ────────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden border-b border-white/10">
-        <div className="absolute -left-40 top-12 h-96 w-96 rounded-full bg-[#f43f5e]/22 blur-[110px] motion-spectral" />
-        <div className="absolute -right-32 top-0 h-[30rem] w-[30rem] rounded-full bg-[#ffb86b]/10 blur-[130px] motion-spectral [animation-delay:-4s]" />
-        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_18%_16%,rgba(244,63,94,0.22),transparent_28rem),radial-gradient(circle_at_82%_12%,rgba(255,184,107,0.10),transparent_24rem)]" />
-        <div className="absolute inset-0 pointer-events-none opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.75)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.75)_1px,transparent_1px)] [background-size:56px_56px]" />
+              <h1 className="hero-title mt-7 animate-fade-up text-white [animation-delay:60ms]">
+                See the gap.
+                <br />
+                <span className="text-red-gradient">Master what matters.</span>
+              </h1>
+              <p className="mt-6 max-w-xl animate-fade-up text-[17px] leading-8 text-neutral-400 [animation-delay:120ms]">
+                VISION maps every syllabus into a knowledge graph of concepts and prerequisites, then uses each answer a student gives to find the concept that is really holding them back.
+              </p>
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[0.92fr_1.08fr]">
-          <div>
-            <div className="liquid-glass mb-7 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-[#d4ddff]">
-              <span className="h-2 w-2 rounded-full bg-[#34d399] shadow-[0_0_18px_rgba(52,211,153,0.8)]" />
-              Your evidence-aware personal tutor
+              <div className="mt-9 flex animate-fade-up flex-col gap-3 [animation-delay:180ms] sm:flex-row">
+                <Link href="/sign-up" className="btn-primary px-6 py-3 text-[15px]">
+                  Start free <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link href="#graph" className="btn-ghost px-6 py-3 text-[15px]">
+                  How the graph works
+                </Link>
+              </div>
+
+              <dl className="mt-12 grid max-w-lg animate-fade-up grid-cols-3 divide-x divide-line border-y border-line [animation-delay:240ms]">
+                {[
+                  { value: stats.topics.toLocaleString("en-IN"), label: "Syllabus topics" },
+                  { value: stats.prerequisites.toLocaleString("en-IN"), label: "Prerequisite links" },
+                  { value: String(stats.curricula), label: "Board curricula" },
+                ].map((item) => (
+                  <div key={item.label} className="px-4 py-4 first:pl-0">
+                    <dt className="text-[11px] text-neutral-500">{item.label}</dt>
+                    <dd className="tabular mt-1 text-2xl font-semibold tracking-tight text-white">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
 
-            <h1 className="max-w-4xl text-5xl font-black leading-[0.96] tracking-[-0.045em] text-white sm:text-6xl lg:text-[4.75rem]">
-              See the gap.<br /><span className="spectral-text">Master what matters.</span>
-            </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-slate-300 sm:text-lg">
-              Plan focused study, learn with a Socratic coach, practise from cited material, and turn every attempt into a clearer next step toward exam readiness.
-            </p>
-
-            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href="/sign-up" className="btn-primary px-7 py-3.5 text-base">
-                Start Preparing <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link href="/pricing" className="btn-ghost px-7 py-3.5 text-base">
-                View Plans
-              </Link>
-            </div>
-
-            <div className="mt-10 grid max-w-xl grid-cols-3 gap-3">
-              {[
-                { value: "18", label: "Exams" },
-                { value: "24/7", label: "Coach" },
-                { value: "Cited", label: "Learning" },
-              ].map((item) => (
-                <div key={item.label} className="liquid-glass hover-lift rounded-2xl p-4">
-                  <p className="text-2xl font-black text-white">{item.value}</p>
-                  <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-white/42">{item.label}</p>
-                </div>
-              ))}
+            <div className="animate-scale-in [animation-delay:120ms]">
+              <GraphHero />
             </div>
           </div>
+        </section>
 
-          <div className="relative">
-            <div className="absolute -inset-8 rounded-[2.5rem] bg-[#f43f5e]/12 blur-3xl" />
-            <div className="liquid-glass kinetic-frame motion-reactive motion-chroma-pulse hover-lift relative overflow-hidden rounded-[2rem] shadow-[0_40px_140px_rgba(0,0,0,0.7)]">
-              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_15%,rgba(255,255,255,.05)_42%,transparent_68%)] opacity-70" />
-              <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.035] px-5 py-4">
-                <div>
-                  <p className="text-sm font-semibold text-white">Your adaptive learning loop</p>
-                  <p className="mt-1 text-xs text-white/60">Observe · Focus · Practise · Adapt</p>
-                </div>
-                <span className="badge badge-green">On track</span>
-              </div>
-
-              <div className="grid gap-4 p-5 sm:grid-cols-[1fr_0.72fr]">
-                <div className="rounded-2xl border border-white/10 bg-black/25 p-5">
-                  <div className="mb-5 flex items-center justify-between gap-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Today&apos;s highest leverage</p>
-                    <span className="badge badge-blue">42 min</span>
-                  </div>
-                  <p className="text-lg font-bold text-white">Mechanism-based pharmacology</p>
-                  <p className="mt-2 text-sm leading-6 text-white/68">Strengthen the prerequisite, retrieve it without notes, then finish with a short exam-style set.</p>
-                  <div className="mt-5 space-y-3">
-                    {[
-                      { icon: Brain, label: "Active recall", meta: "12 min", done: true },
-                      { icon: BookOpen, label: "Cited concept review", meta: "15 min", done: false },
-                      { icon: Target, label: "Timed application", meta: "15 min", done: false },
-                    ].map(({ icon: Icon, label, meta, done }) => (
-                      <div key={label} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-3">
-                        <div className={done ? "flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/12 text-emerald-300" : "flex h-8 w-8 items-center justify-center rounded-lg bg-[#f43f5e]/12 text-[#fda4af]"}><Icon className="h-4 w-4" /></div>
-                        <span className="min-w-0 flex-1 text-xs font-semibold text-white/82">{label}</span>
-                        <span className="text-[10px] text-white/52">{done ? "Done" : meta}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid gap-4">
-                  <div className="rounded-2xl border border-white/10 bg-black/25 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Exam readiness</p>
-                    <p className="mt-3 text-4xl font-black text-white">72%</p>
-                    <div className="progress-track mt-4">
-                      <div className="progress-fill" style={{ width: "72%" }} />
-                    </div>
-                    <p className="mt-3 text-xs leading-5 text-white/58">Up 6 points from recent evidence.</p>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-black/25 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Coach insight</p>
-                    <p className="mt-3 text-sm leading-6 text-white/72">
-                      Recall is improving. Application under time pressure is the next constraint.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Exam ticker ─────────────────────────────────────────────────── */}
-      <div className="overflow-hidden border-y border-white/10 bg-slate-950/55 py-3.5 ticker-mask">
-        <div className="animate-lp-ticker">
-          {[...EXAMS, ...EXAMS].map((e, i) => (
-            <span key={i} className="inline-flex items-center gap-3 mx-5 text-[0.72rem] font-semibold text-white/30 uppercase tracking-widest whitespace-nowrap">
-              <span className="w-1 h-1 rounded-full bg-white/20" />
-              {e}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* ── How it works ─────────────────────────────────────────────────── */}
-      <section className="max-w-5xl mx-auto px-5 sm:px-8 py-28">
-        <p className="section-title text-center mb-3">How it works</p>
-        <h2 className="text-3xl sm:text-4xl font-black text-center mb-16 tracking-tight">
-          From intention to mastery<br />
-          <span className="text-white/38">in one learning loop.</span>
-        </h2>
-
-        <div className="relative">
-          {/* Connecting line */}
-          <div className="absolute left-[26px] top-8 bottom-8 w-px bg-white/[0.06] hidden sm:block" />
-
-          <div className="space-y-6">
-            {STEPS.map(({ n, title, desc }, i) => (
-              <div key={n} className="flex gap-5 items-start group">
-                <div className="z-10 flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] font-mono text-xs font-bold text-white/35 transition-all group-hover:rotate-6 group-hover:scale-110 group-hover:border-[#fb7185]/45 group-hover:text-white">
-                  {n}
-                </div>
-                <div className="lp-card flex-1 px-6 py-5" style={{ animationDelay: `${i * 0.1}s` }}>
-                  <h3 className="font-semibold text-white text-[0.95rem] mb-1">{title}</h3>
-                  <p className="text-white/58 text-sm leading-relaxed">{desc}</p>
-                </div>
-              </div>
+        {/* Coverage ticker */}
+        <div className="marquee-mask overflow-hidden border-y border-line bg-canvas-raised py-4">
+          <div className="marquee">
+            {[...ticker, ...ticker].map((label, i) => (
+              <span key={i} className="mx-6 inline-flex items-center gap-3 whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
+                <span className="h-1 w-1 rounded-full bg-brand" />
+                {label}
+              </span>
             ))}
           </div>
         </div>
-      </section>
 
-      {/* ── Personal tutor promise ───────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-5 sm:px-8 pb-28">
-        <p className="section-title text-center mb-3">A tutor, not a tool shelf</p>
-        <h2 className="text-3xl sm:text-4xl font-black text-center mb-16 tracking-tight">
-          One tutor that stays with the journey.<br />
-          <span className="text-white/38">From uncertainty to the next clear step.</span>
-        </h2>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          {TUTOR_PROMISES.map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="card-interactive p-6 text-center sm:p-7">
-              <div className="icon-box mx-auto"><Icon className="h-5 w-5 text-[#fda4af]" /></div>
-              <h3 className="mt-5 text-lg font-bold text-white">{title}</h3>
-              <p className="mt-2 text-sm leading-7 text-white/58">{desc}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-8 text-center"><Link href="/about" className="inline-flex items-center gap-2 text-sm font-bold text-[#fda4af]">Explore every capability <ArrowRight className="h-4 w-4" /></Link></div>
-      </section>
-
-      {/* ── CTA ─────────────────────────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 pb-28">
-        <div className="relative overflow-hidden lp-card p-14 text-center"
-          style={{ borderColor: "rgba(255,255,255,0.1)" }}>
-          {/* Inner glow */}
-          <div className="absolute inset-0 pointer-events-none"
-            style={{ background: "radial-gradient(ellipse 70% 60% at 50% 100%, rgba(255,255,255,0.03) 0%, transparent 70%)" }} />
-          {/* Grid */}
-          <div className="absolute inset-0 pointer-events-none opacity-40"
-            style={{
-              backgroundImage: "linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px)",
-              backgroundSize: "48px 48px",
-            }} />
-
-          <div className="relative">
-            <p className="section-title mb-3">Get started today</p>
-            <h2 className="text-4xl sm:text-5xl font-black mb-4 tracking-tight">
-              Build a better study loop.<br />
-              <span className="text-white/38">Let every session make the next one smarter.</span>
-            </h2>
-            <p className="text-white/58 text-base max-w-md mx-auto mb-10 leading-relaxed">
-              Free to start. No credit card. Set your target, protect a focus block, practise with evidence, and see what to improve next.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link href="/sign-up" className="btn-primary text-base px-8 py-3.5">
-                Create Free Account <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link href="/pricing"
-                className="text-sm text-white/40 hover:text-white transition-colors flex items-center gap-1">
-                View pricing <ChevronRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Footer ──────────────────────────────────────────────────────── */}
-      <footer className="border-t border-white/[0.06] py-10">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-8">
-            <div>
-              <VisionWordmark className="mb-2" />
-              <p className="text-white/25 text-xs max-w-xs">
-                Adaptive exam learning with cited AI tutoring, focused study, concept mastery, connected teachers, and transparent progress.
+        {/* Pipeline */}
+        <section id="graph" className="scroll-mt-20 mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
+          <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+            <div className="lg:sticky lg:top-28" data-reveal>
+              <p className="section-title">The knowledge graph</p>
+              <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-[2.6rem] sm:leading-[1.1]">
+                A curriculum you can reason over, not a list of chapters.
+              </h2>
+              <p className="mt-5 max-w-md text-[15px] leading-7 text-neutral-400">
+                The graph is derived from the syllabus, serialised as standard RDF and validated against SHACL shapes on every build. The same graph drives generation, diagnosis and analytics.
               </p>
+
+              <div className="mt-8 overflow-hidden rounded-xl border border-line-strong bg-canvas-raised">
+                <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+                  <span className="font-mono text-[11px] text-neutral-500">curriculum.ttl</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+                    sh:conforms {String(stats.conforms)}
+                  </span>
+                </div>
+                <pre className="overflow-x-auto px-4 py-4 font-mono text-[12px] leading-6">
+                  {TURTLE.map(([head, tail], i) => (
+                    <div key={i} className="whitespace-pre">
+                      <span className={head.startsWith("kg:") ? "text-white" : "text-brand-ink"}>{head}</span>
+                      <span className="text-neutral-500">{tail}</span>
+                    </div>
+                  ))}
+                </pre>
+              </div>
             </div>
-            <div className="flex gap-10 text-sm text-white/30">
-              <div className="space-y-2">
-                {["Pricing", "About", "Contact"].map((item) => (
-                  <div key={item}>
-                    <Link href={`/${item.toLowerCase()}`} className="hover:text-white transition-colors block">
-                      {item}
-                    </Link>
+
+            <ol className="relative space-y-4 before:absolute before:bottom-6 before:left-[27px] before:top-6 before:w-px before:bg-line-strong">
+              {PIPELINE.map(({ icon: Icon, title, text }, i) => (
+                <li key={title} className="group relative flex gap-5" data-reveal style={{ "--reveal-delay": `${i * 80}ms` } as React.CSSProperties}>
+                  <div className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-canvas text-neutral-400 transition-colors duration-300 group-hover:border-brand group-hover:text-brand-ink">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div className="card-surface flex-1 p-6 transition-colors duration-300 group-hover:border-line-hover">
+                    <p className="font-mono text-[11px] text-neutral-600">0{i + 1}</p>
+                    <h3 className="mt-1 text-lg font-semibold text-white">{title}</h3>
+                    <p className="mt-2 text-sm leading-7 text-neutral-400">{text}</p>
+                  </div>
+                </li>
+              ))}
+              <li className="grid grid-cols-2 gap-4 pl-[76px] sm:grid-cols-3" data-reveal>
+                {[
+                  { value: stats.alignments.toLocaleString("en-IN"), label: "Cross-board alignments" },
+                  { value: "SKOS · PROV", label: "Open vocabularies" },
+                  { value: "Turtle · JSON-LD", label: "Export formats" },
+                ].map((item) => (
+                  <div key={item.label} className="border-l border-line-strong pl-4">
+                    <p className="text-[15px] font-semibold text-white">{item.value}</p>
+                    <p className="mt-0.5 text-xs text-neutral-500">{item.label}</p>
                   </div>
                 ))}
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        {/* Product */}
+        <section id="product" className="scroll-mt-20 border-t border-line bg-canvas-raised">
+          <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
+            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end" data-reveal>
+              <div>
+                <p className="section-title">The product</p>
+                <h2 className="max-w-2xl text-3xl font-semibold tracking-tight text-white sm:text-[2.6rem] sm:leading-[1.1]">
+                  Everything a learner touches reads from the same graph.
+                </h2>
               </div>
-              <div className="space-y-2">
-                {["Sign In", "Sign Up"].map((item) => (
-                  <div key={item}>
-                    <Link href={`/${item.toLowerCase().replace(" ", "-")}`} className="hover:text-white transition-colors block">
-                      {item}
-                    </Link>
+              <Link href="/about" className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-300 transition-colors hover:text-white">
+                Explore all capabilities <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {FEATURES.map(({ icon: Icon, title, text, span }, i) => (
+                <article
+                  key={title}
+                  className={`card-interactive group flex flex-col p-7 ${span}`}
+                  data-reveal
+                  style={{ "--reveal-delay": `${(i % 3) * 70}ms` } as React.CSSProperties}
+                >
+                  <div className="icon-box w-fit"><Icon className="h-5 w-5" /></div>
+                  <h3 className="mt-8 text-lg font-semibold text-white">{title}</h3>
+                  <p className="mt-2 text-sm leading-7 text-neutral-400">{text}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-4 rounded-[14px] border border-line bg-surface p-7 md:grid-cols-[1fr_2fr] md:items-center" data-reveal>
+              <div>
+                <p className="eyebrow eyebrow-red">School boards</p>
+                <p className="mt-2 text-lg font-semibold text-white">One generator, three boards, twelve classes.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {BOARD_LIST.map((board) => (
+                  <div key={board.id} className="rounded-xl border border-line-strong bg-canvas px-4 py-3.5">
+                    <p className="text-sm font-semibold text-white">{board.name}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-neutral-500">{gradeRange(board.grades)}</p>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-          <div className="border-t border-white/[0.05] mt-8 pt-6 text-center text-[0.72rem] text-white/20">
-            © {new Date().getFullYear()} VISION. All rights reserved.
+        </section>
+
+        {/* Audiences */}
+        <section className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
+          <div className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-3">
+            {AUDIENCES.map(({ icon: Icon, title, text }, i) => (
+              <div key={title} className="group bg-canvas p-8 transition-colors duration-300 hover:bg-surface" data-reveal style={{ "--reveal-delay": `${i * 80}ms` } as React.CSSProperties}>
+                <Icon className="h-5 w-5 text-neutral-500 transition-colors group-hover:text-brand-ink" />
+                <h3 className="mt-6 text-xl font-semibold text-white">{title}</h3>
+                <p className="mt-2 text-sm leading-7 text-neutral-400">{text}</p>
+              </div>
+            ))}
           </div>
-        </div>
-      </footer>
+        </section>
+
+        {/* CTA */}
+        <section className="mx-auto max-w-7xl px-5 pb-24 sm:px-8 sm:pb-32">
+          <div className="relative overflow-hidden rounded-2xl border border-line-strong bg-surface px-6 py-16 text-center sm:px-12 sm:py-20" data-reveal>
+            <div className="grid-bg pointer-events-none absolute inset-0 opacity-50" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-[radial-gradient(60%_100%_at_50%_100%,rgba(215,25,32,0.16),transparent)]" />
+            <div className="relative">
+              <h2 className="mx-auto max-w-2xl text-3xl font-semibold tracking-tight text-white sm:text-5xl sm:leading-[1.05]">
+                Find the concept that is really in the way.
+              </h2>
+              <p className="mx-auto mt-5 max-w-md text-[15px] leading-7 text-neutral-400">
+                Free during early access. Pick your board and class, take a diagnostic mock, and see your graph.
+              </p>
+              <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+                <Link href="/sign-up" className="btn-primary px-7 py-3 text-[15px]">Create free account <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/contact" className="btn-ghost px-7 py-3 text-[15px]">Talk to us about a school pilot</Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <MarketingFooter />
     </div>
   );
 }

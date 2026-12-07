@@ -1,9 +1,13 @@
 import { auth } from "@/lib/google-auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { PlusCircle, FileText, Users, BarChart3, CheckCircle, ArrowRight, UserPlus, TrendingUp, GraduationCap } from "lucide-react";
+import { ArrowRight, BarChart3, CheckCircle2, ChevronRight, ClipboardList, FileText, GraduationCap, Network, PlusCircle, UserPlus, Users } from "lucide-react";
 import { EXAM_CATALOG } from "@/lib/exam-catalog";
+import { cn } from "@/lib/utils";
 import { DashboardHero } from "@/components/dashboard/DashboardHero";
+import { EmptyState } from "@/components/dashboard/EmptyState";
+
+const STATUS_LABEL: Record<string, string> = { PENDING: "Not started", IN_PROGRESS: "In progress", COMPLETED: "Completed" };
 
 export default async function TeacherDashboard() {
   const { userId } = await auth();
@@ -38,10 +42,17 @@ export default async function TeacherDashboard() {
   const completionRate = totalAssignments ? Math.round(completedAssignments / totalAssignments * 100) : 0;
 
   const stats = [
-    { label: "Total Mocks", value: totalMocks, icon: FileText },
-    { label: "Students", value: enrollments, icon: Users },
-    { label: "Assignments", value: totalAssignments, icon: BarChart3 },
-    { label: "Completion", value: `${completionRate}%`, icon: CheckCircle },
+    { label: "Mocks", value: totalMocks, detail: `${mocks.filter((mock) => mock.status === "PUBLISHED").length} recent published`, icon: FileText },
+    { label: "Students", value: enrollments, detail: "enrolled", icon: Users },
+    { label: "Completion", value: `${completionRate}%`, detail: `${completedAssignments}/${totalAssignments} assignments`, icon: CheckCircle2 },
+    { label: "Recent average", value: recentAverage === null ? "—" : `${recentAverage}%`, detail: "latest submissions", icon: BarChart3 },
+  ];
+
+  const quickActions = [
+    { href: "/teacher/create", icon: PlusCircle, title: "Create", description: "Generate cited practice from the web or your notes" },
+    { href: "/teacher/graph", icon: Network, title: "Knowledge graph", description: "See class mastery across connected concepts" },
+    { href: "/teacher/mocks", icon: ClipboardList, title: "Mocks", description: "Review, publish and assign your papers" },
+    { href: "/teacher/students", icon: Users, title: "Students", description: "Enrol learners and track their attempts" },
   ];
 
   return (
@@ -49,81 +60,113 @@ export default async function TeacherDashboard() {
       <DashboardHero
         eyebrow="Teaching overview"
         title={<>Welcome back, {teacher?.name.split(" ")[0] ?? "Teacher"}.</>}
-        description="See learner momentum, assign purposeful practice, and turn outcomes into the next teaching decision. Question generation is one tool inside the wider learning cycle."
+        description={recentAverage === null
+          ? "Create a paper, assign it to your class, and use the results to plan the next lesson."
+          : <>Recent submissions average <span className="dashboard-important-copy">{recentAverage}%</span>. Review results to decide who needs support next.</>}
         icon={<GraduationCap className="h-5 w-5" />}
-        actions={<><Link href="/teacher/students" className="btn-ghost px-5 py-3"><UserPlus className="h-4 w-4" /> Learners</Link><Link href="/teacher/create" className="btn-primary px-5 py-3"><PlusCircle className="h-4 w-4" /> Create practice</Link></>}
+        actions={<>
+          <Link href="/teacher/create" className="btn-primary"><PlusCircle className="h-4 w-4" /> Create practice</Link>
+          <Link href="/teacher/students" className="btn-ghost"><UserPlus className="h-4 w-4" /> Enrol students</Link>
+        </>}
       />
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {stats.map(({ label, value, icon: Icon }) => (
+      <section aria-label="Quick actions" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {quickActions.map(({ href, icon: Icon, title, description }) => (
+          <Link key={title} href={href} className="card-interactive group !flex flex-col p-4 sm:p-5">
+            <span className="icon-box w-fit"><Icon className="h-4 w-4" /></span>
+            <p className="mt-4 flex items-center justify-between gap-2 text-sm font-semibold text-white">
+              {title}
+              <ArrowRight className="h-4 w-4 shrink-0 text-white/30 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-ink" />
+            </p>
+            <p className="mt-1 text-xs leading-5 text-white/45">{description}</p>
+          </Link>
+        ))}
+      </section>
+
+      <section aria-label="Class stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(({ label, value, detail, icon: Icon }) => (
           <div key={label} className="stat-card">
-            <Icon className="w-4 h-4 text-[#fda4af]/70" />
-            <p className="stat-value">{value}</p>
-            <p className="stat-label">{label}</p>
+            <div className="flex items-center justify-between"><p className="stat-label">{label}</p><Icon className="h-4 w-4 text-white/30" /></div>
+            <p className="stat-value mt-2">{value}</p>
+            <p className="truncate text-xs text-white/40">{detail}</p>
+            {label === "Completion" ? <div className="progress-track mt-2"><div className="progress-fill" style={{ width: `${completionRate}%` }} /></div> : null}
           </div>
         ))}
-      </div>
+      </section>
 
-      <section className="grid gap-3 sm:grid-cols-3"><Link href="/teacher/students" className="card-interactive group p-5"><Users className="h-5 w-5 text-[#fda4af]" /><p className="mt-4 text-sm font-bold text-white">Guide learner growth</p><p className="mt-1 text-xs leading-5 dashboard-important-copy">Review enrolment and use outcomes to decide who needs support next.</p><p className="mt-4 flex items-center gap-1 text-xs font-semibold text-[#fda4af]">View learners <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" /></p></Link><Link href="/teacher/create/docs" className="card-interactive group p-5"><FileText className="h-5 w-5 text-[#fda4af]" /><p className="mt-4 text-sm font-bold text-white">Build cited practice</p><p className="mt-1 text-xs leading-5 dashboard-important-copy">Turn trusted teaching material into concept-linked, evidence-backed practice.</p><p className="mt-4 flex items-center gap-1 text-xs font-semibold text-[#fda4af]">Use material <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" /></p></Link><Link href="/teacher/results" className="card-interactive group p-5"><TrendingUp className="h-5 w-5 text-[#fda4af]" /><p className="mt-4 text-sm font-bold text-white">Review learning outcomes</p><p className="mt-1 text-xs leading-5 dashboard-important-copy">{recentAverage === null ? "Student outcomes will appear after submissions." : `Recent completed average: ${recentAverage}%. Use it to plan the next intervention.`}</p><p className="mt-4 flex items-center gap-1 text-xs font-semibold text-[#fda4af]">Open results <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" /></p></Link></section>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Mocks */}
-        <div className="card-surface overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06]">
-            <p className="text-sm font-semibold text-white">Recent Mocks</p>
-            <Link href="/teacher/mocks" className="text-xs text-white/40 hover:text-white transition-colors">View all</Link>
-          </div>
-          {mocks.length === 0 ? (
-            <div className="px-5 py-10 text-center text-white/30 text-sm">No mocks yet. Create your first one.</div>
-          ) : (
-            <div className="divide-y divide-white/[0.05]">
-              {mocks.map((m) => (
-                <Link key={m.id} href={`/teacher/mocks/${m.id}`} className="flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.02] transition-colors">
-                  <div>
-                    <p className="text-sm font-medium text-white/90 truncate max-w-[200px]">{m.title}</p>
-                    <p className="text-xs text-white/35 mt-0.5">
-                      {EXAM_CATALOG[m.examType]?.name ?? m.examType} · {m._count.questions}Q
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`badge ${m.status === "PUBLISHED" ? "badge-white" : ""}`}>{m.status}</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Recent Assignments */}
-        <div className="card-surface overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06]">
-            <p className="text-sm font-semibold text-white">Recent Assignments</p>
-            <Link href="/teacher/results" className="text-xs text-white/40 hover:text-white transition-colors">View all</Link>
+      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+        <section className="card-surface min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div><p className="section-title !mb-1">Recent results</p><p className="text-xs text-white/40">Latest assignments across your class</p></div>
+            <Link href="/teacher/results" className="flex shrink-0 items-center gap-1 text-xs font-semibold text-white/60 hover:text-white">All results <ChevronRight className="h-3.5 w-3.5" /></Link>
           </div>
           {recentAssignments.length === 0 ? (
-            <div className="px-5 py-10 text-center text-white/30 text-sm">No assignments yet.</div>
+            <EmptyState
+              icon={ClipboardList}
+              title="No assignments yet"
+              description="Publish a mock and assign it to see submissions here."
+              action={<Link href="/teacher/mocks" className="btn-ghost">Go to mocks</Link>}
+              bare
+            />
           ) : (
-            <div className="divide-y divide-white/[0.05]">
-              {recentAssignments.map((a) => (
-                <div key={a.id} className="flex items-center justify-between px-5 py-3.5">
-                  <div>
-                    <p className="text-sm font-medium text-white/90">{a.student.name}</p>
-                    <p className="text-xs text-white/35 mt-0.5 truncate max-w-[180px]">{a.mock.title}</p>
-                  </div>
-                  <div className="text-right">
-                    {a.attempt?.completedAt ? (
-                      <p className="text-sm font-semibold text-white">{a.attempt.score}%</p>
-                    ) : (
-                      <span className="badge">{a.status}</span>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead><tr><th>Student</th><th className="hidden sm:table-cell">Mock</th><th>Status</th><th className="!text-right">Score</th></tr></thead>
+                <tbody>
+                  {recentAssignments.map((assignment) => {
+                    const score = assignment.attempt?.completedAt ? assignment.attempt.score : null;
+                    return (
+                      <tr key={assignment.id}>
+                        <td className="max-w-0 w-1/3">
+                          <span className="block truncate font-medium text-white">{assignment.student.name}</span>
+                          <span className="block truncate text-xs text-white/40 sm:hidden">{assignment.mock.title}</span>
+                        </td>
+                        <td className="hidden max-w-0 w-1/3 sm:table-cell"><span className="block truncate">{assignment.mock.title}</span></td>
+                        <td><span className={cn("badge", assignment.status === "COMPLETED" ? "badge-white" : assignment.status === "IN_PROGRESS" && "badge-red")}>{STATUS_LABEL[assignment.status] ?? assignment.status}</span></td>
+                        <td className="text-right"><span className={cn("font-semibold tabular", score === null ? "text-white/30" : score >= 50 ? "text-white" : "text-brand-ink")}>{score === null ? "—" : `${score}%`}</span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-        </div>
+        </section>
+
+        <section className="card-surface min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div><p className="section-title !mb-1">Recent mocks</p><p className="text-xs text-white/40">Your latest papers</p></div>
+            <Link href="/teacher/mocks" className="flex shrink-0 items-center gap-1 text-xs font-semibold text-white/60 hover:text-white">View all <ChevronRight className="h-3.5 w-3.5" /></Link>
+          </div>
+          {mocks.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="No mocks yet"
+              description="Create your first paper from the web or your own material."
+              action={<Link href="/teacher/create" className="btn-primary">Create practice</Link>}
+              bare
+            />
+          ) : (
+            <ul className="divide-y divide-line">
+              {mocks.map((mock) => (
+                <li key={mock.id}>
+                  <Link href={`/teacher/mocks/${mock.id}`} className="group flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-surface-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-white">{mock.title}</p>
+                      <p className="mt-0.5 truncate text-xs text-white/40">{EXAM_CATALOG[mock.examType]?.name ?? mock.examType} · {mock._count.questions}Q · {mock._count.assignments} assigned</p>
+                    </div>
+                    <MockStatusBadge status={mock.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
+}
+
+function MockStatusBadge({ status }: { status: string }) {
+  return <span className={cn("badge shrink-0 capitalize", status === "PUBLISHED" && "badge-white")}>{status.toLowerCase()}</span>;
 }

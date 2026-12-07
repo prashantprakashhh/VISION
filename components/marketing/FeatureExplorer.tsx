@@ -93,29 +93,76 @@ export function FeatureExplorer() {
 
   return (
     <section id="feature-explorer" aria-labelledby="feature-explorer-title">
-      <div className="text-center"><p className="section-title text-center">Explore the system</p><h2 id="feature-explorer-title" className="text-3xl font-black sm:text-4xl">Everything is here.<br /><span className="text-white/38">Only when you want the detail.</span></h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/55">Choose a category, then select a capability to see exactly what it does and how it helps.</p></div>
-
-      <div className="scrollbar-hide mt-10 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="Feature categories">
-        {GROUPS.map((item, index) => <button key={item.key} role="tab" aria-selected={index === groupIndex} onClick={() => selectGroup(index)} className={cn("shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-all", index === groupIndex ? "border-[#fb7185]/40 bg-[#f43f5e]/15 text-white" : "border-white/[0.08] bg-white/[0.025] text-white/45 hover:border-white/20 hover:text-white")}>{item.label}</button>)}
+      <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div>
+          <p className="section-title">Explore the system</p>
+          <h2 id="feature-explorer-title" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Every capability, in detail.</h2>
+          <p className="mt-3 max-w-xl text-sm leading-7 text-neutral-400">Choose an area, then a capability, to see exactly what it does and the evidence it relies on.</p>
+        </div>
+        <div className="segmented scrollbar-hide max-w-full overflow-x-auto" role="tablist" aria-label="Feature categories">
+          {GROUPS.map((item, index) => (
+            <button key={item.key} type="button" role="tab" aria-selected={index === groupIndex} data-active={index === groupIndex} onClick={() => selectGroup(index)} className="shrink-0">
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-[2rem] border border-white/10 bg-black/20 shadow-[0_30px_100px_rgba(0,0,0,.32)]">
-        <div className="grid lg:grid-cols-[.72fr_1.28fr]">
-          <div className="border-b border-white/[0.07] p-4 lg:border-b-0 lg:border-r sm:p-5">
-            <p className="px-2 pb-3 text-[10px] font-bold uppercase tracking-[.16em] text-white/30">{group.description}</p>
-            <div className="flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible">
-              {group.features.map((item, index) => { const Icon = item.icon; return <button key={item.title} onClick={() => setFeatureIndex(index)} className={cn("group flex min-w-[15rem] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all lg:w-full lg:min-w-0", index === featureIndex ? "border-[#fb7185]/25 bg-[#f43f5e]/10" : "border-transparent text-white/48 hover:border-white/[0.07] hover:bg-white/[0.03] hover:text-white")}><div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border", index === featureIndex ? "border-[#fb7185]/25 bg-[#f43f5e]/12 text-[#fda4af]" : "border-white/[0.07] bg-white/[0.025]")}><Icon className="h-4 w-4" /></div><div className="min-w-0"><p className="truncate text-xs font-bold">{item.title}</p><p className="mt-0.5 truncate text-[10px] opacity-55">{item.summary}</p></div></button>; })}
+      <div className="mt-8 overflow-hidden rounded-2xl border border-line-strong bg-canvas-raised">
+        <div className="grid lg:grid-cols-[0.72fr_1.28fr]">
+          <div className="border-b border-line p-3 sm:p-4 lg:border-b-0 lg:border-r">
+            <p className="px-2 pb-3 pt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-600">{group.description}</p>
+            <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible">
+              {group.features.map((item, index) => {
+                const Icon = item.icon;
+                const active = index === featureIndex;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => setFeatureIndex(index)}
+                    className={cn(
+                      "flex min-w-[15rem] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors lg:w-full lg:min-w-0",
+                      active ? "border-line-hover bg-surface-3 text-white shadow-[inset_2px_0_0_#d71920]" : "border-transparent text-neutral-400 hover:bg-surface-2 hover:text-white",
+                    )}
+                  >
+                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", active ? "border-brand/40 bg-brand/10 text-brand-ink" : "border-line-strong bg-surface")}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-semibold">{item.title}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-neutral-500">{item.summary}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div key={`${group.key}-${feature.title}`} className="animate-fade-up p-6 sm:p-9 lg:p-11" role="tabpanel">
-            <div className="flex items-start justify-between gap-5"><div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#fb7185]/25 bg-[#f43f5e]/10 shadow-[0_0_40px_rgba(244,63,94,.09)]"><FeatureIcon className="h-6 w-6 text-[#fda4af]" /></div><span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40">{feature.signal}</span></div>
-            <p className="mt-8 text-[10px] font-bold uppercase tracking-[.18em] text-[#fda4af]">{group.label}</p>
-            <h3 className="mt-2 text-2xl font-black text-white sm:text-3xl">{feature.title}</h3>
-            <p className="mt-3 text-base font-medium leading-7 text-white/68">{feature.summary}</p>
-            <p className="mt-5 max-w-3xl text-sm leading-8 text-white/55">{feature.detail}</p>
-            <div className="mt-7 grid gap-3 sm:grid-cols-3">{feature.outcomes.map((outcome) => <div key={outcome} className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-xs leading-5 text-white/58"><CheckCircle2 className="mb-2 h-3.5 w-3.5 text-emerald-300" />{outcome}</div>)}</div>
-            <div className="mt-9 flex items-center justify-between border-t border-white/[0.06] pt-5"><span className="font-mono text-xs text-white/30">{position}</span><div className="flex gap-2"><button onClick={() => move(-1)} className="btn-ghost p-2.5" aria-label="Previous feature"><ArrowLeft className="h-4 w-4" /></button><button onClick={() => move(1)} className="btn-primary p-2.5" aria-label="Next feature"><ArrowRight className="h-4 w-4" /></button></div></div>
+            <div className="flex items-start justify-between gap-5">
+              <span className="dashboard-hero-icon h-12 w-12"><FeatureIcon className="h-5 w-5" /></span>
+              <span className="badge">{feature.signal}</span>
+            </div>
+            <p className="eyebrow eyebrow-red mt-8">{group.label}</p>
+            <h3 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{feature.title}</h3>
+            <p className="mt-3 text-base leading-7 text-neutral-300">{feature.summary}</p>
+            <p className="mt-4 max-w-3xl text-sm leading-7 text-neutral-400">{feature.detail}</p>
+            <ul className="mt-7 grid gap-3 sm:grid-cols-3">
+              {feature.outcomes.map((outcome) => (
+                <li key={outcome} className="rounded-xl border border-line bg-surface p-3.5 text-xs leading-5 text-neutral-300">
+                  <CheckCircle2 className="mb-2 h-3.5 w-3.5 text-brand-ink" />
+                  {outcome}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-9 flex items-center justify-between border-t border-line pt-5">
+              <span className="tabular font-mono text-xs text-neutral-600">{position}</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => move(-1)} className="btn-ghost min-h-0 p-2.5" aria-label="Previous feature"><ArrowLeft className="h-4 w-4" /></button>
+                <button type="button" onClick={() => move(1)} className="btn-ghost min-h-0 p-2.5" aria-label="Next feature"><ArrowRight className="h-4 w-4" /></button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

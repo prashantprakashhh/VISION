@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Monitor } from "lucide-react";
+import { Loader2, LogOut, MonitorSmartphone } from "lucide-react";
 import { useState } from "react";
+import { VisionWordmark } from "@/components/brand/VisionMark";
 
 export default function SessionConflictPage() {
   const router = useRouter();
@@ -25,33 +26,24 @@ export default function SessionConflictPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 text-white">
-      <div className="card-surface w-full max-w-md p-8 text-center">
-        <div className="flex justify-center mb-5">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: "#ef4444" + "22" }}>
-            <Monitor className="w-8 h-8" style={{ color: "#ef4444" }} />
-          </div>
-        </div>
+    <div className="flex min-h-screen flex-col items-center justify-center px-5 py-10 text-white">
+      <VisionWordmark className="mb-8" markClassName="h-7 w-8" />
+      <div className="card-surface w-full max-w-md animate-fade-up p-6 text-center shadow-[var(--shadow-lg)] sm:p-8">
+        <span className="dashboard-hero-icon mx-auto h-12 w-12">
+          <MonitorSmartphone className="h-5 w-5" />
+        </span>
 
-        <h1 className="text-xl font-bold text-white mb-3">Already logged in elsewhere</h1>
-        <p className="text-sm text-white/50 leading-relaxed mb-8">
-          Your account is active on another device. You can continue here and log out the other device, or sign out of
-          this device.
+        <h1 className="mt-5 text-xl font-semibold tracking-tight text-white">Signed in on another device</h1>
+        <p className="mt-2 text-sm leading-6 text-neutral-400">
+          VISION allows one active session per account. Continue here to sign out the other device, or sign out of this one.
         </p>
 
-        <div className="flex flex-col gap-3">
-          <button
-            onClick={continueHere}
-            disabled={loading}
-            className="btn-primary w-full py-3 disabled:opacity-50"
-          >
-            {loading ? "Processing…" : "Continue on this device"}
+        <div className="mt-7 flex flex-col gap-2.5">
+          <button onClick={continueHere} disabled={loading} className="btn-primary w-full">
+            {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> Switching session…</> : "Continue on this device"}
           </button>
-          <button
-            onClick={signOutHere}
-            className="w-full py-3 rounded-xl font-semibold text-sm text-white/60 border border-white/10 hover:border-white/25 hover:text-white transition-all"
-          >
-            Sign out here
+          <button onClick={signOutHere} disabled={loading} className="btn-ghost w-full">
+            <LogOut className="h-4 w-4 text-neutral-500" /> Sign out here
           </button>
         </div>
       </div>

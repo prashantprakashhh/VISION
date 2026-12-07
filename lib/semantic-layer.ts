@@ -2,8 +2,10 @@ import { createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { EXAM_CATALOG } from "@/lib/exam-catalog";
 import { EXAM_SUBJECTS } from "@/lib/exam-subjects";
+import { SEMANTIC_CATALOG_VERSION, conceptId, examVersionId, semanticSlug, splitTopicLabel } from "@/lib/semantic-ids";
+import { CORE_SCHEME_ID, curriculumGraph, type DerivationRule } from "@/lib/curriculum/graph";
 
-export const SEMANTIC_CATALOG_VERSION = "2026.1";
+export { SEMANTIC_CATALOG_VERSION, conceptId, examVersionId, semanticSlug };
 
 const CURATED_RELATIONS: Record<string, Array<{ from: string; to: string; relation: string }>> = {
   JEE_MAINS: [
@@ -36,25 +38,6 @@ const CURATED_RELATIONS: Record<string, Array<{ from: string; to: string; relati
   ],
 };
 
-export function semanticSlug(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 120);
-}
-
-export function examVersionId(examId: string): string {
-  return `exam-version:${semanticSlug(examId)}:${SEMANTIC_CATALOG_VERSION}`;
-}
-
-export function conceptId(examId: string, canonicalName: string): string {
-  return `concept:${semanticSlug(examId)}:${semanticSlug(canonicalName)}`;
-}
-
 export function questionFingerprint(question: string): string {
   const normalized = question
     .toLowerCase()
@@ -65,77 +48,214 @@ export function questionFingerprint(question: string): string {
   return createHash("sha256").update(normalized).digest("hex");
 }
 
-export async function ensureSemanticCatalog(examIds?: string[]) {
-  const selected = examIds?.length ? examIds : Object.keys(EXAM_CATALOG);
+interface ConceptRow {
+  id: string;
+  examId: string;
+  examVersionId: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  level: "SUBJECT" | "TOPIC" | "FAMILY";
+  description: string | null;
+}
 
-  for (const id of selected) {
-    const exam = EXAM_CATALOG[id];
-    if (!exam) continue;
-    const versionId = examVersionId(id);
+interface EdgeRow {
+  fromId: string;
+  toId: string;
+  relation: string;
+  weight: number;
+  confidence: number;
+  sourceType: string;
+}
 
-    await prisma.examDefinition.upsert({
-      where: { id },
-      create: { id, name: exam.name, country: exam.country, type: exam.type },
-      update: { name: exam.name, country: exam.country, type: exam.type },
-    });
+interface Materialization {
+  exams: Array<{ id: string; name: string; country: string; type: string }>;
+  concepts: ConceptRow[];
+  aliases: Array<{ conceptId: string; alias: string }>;
+  edges: EdgeRow[];
+}
+
+const CHUNK = 400;
+const SCHOOL_SCOPE = "__school_curriculum__";
+const materializedScopes = new Set<string>();
+const inflightScopes = new Map<string, Promise<void>>();
+
+function chunks<T>(items: T[], size = CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let index = 0; index < items.length; index += size) out.push(items.slice(index, index + size));
+  return out;
+}
+
+function topicAliases(conceptIdValue: string, label: string) {
+  const { topic } = splitTopicLabel(label);
+  return [...new Set([label, topic, semanticSlug(label)])].map((alias) => ({ conceptId: conceptIdValue, alias }));
+}
+
+function competitiveMaterialization(examId: string): Materialization {
+  const exam = EXAM_CATALOG[examId];
+  const versionId = examVersionId(examId);
+  const concepts = new Map<string, ConceptRow>();
+  const aliases: Materialization["aliases"] = [];
+  const edges: EdgeRow[] = [];
+  const labels = EXAM_SUBJECTS[examId] ?? ["General"];
+
+  for (const label of labels) {
+    const { subject } = splitTopicLabel(label);
+    const parentId = subject ? conceptId(examId, subject) : null;
+    if (subject && parentId && !concepts.has(parentId)) {
+      concepts.set(parentId, { id: parentId, examId, examVersionId: versionId, parentId: null, name: subject, slug: semanticSlug(subject), level: "SUBJECT", description: null });
+    }
+    const id = conceptId(examId, label);
+    concepts.set(id, { id, examId, examVersionId: versionId, parentId, name: label, slug: semanticSlug(label), level: "TOPIC", description: null });
+    aliases.push(...topicAliases(id, label));
+    if (parentId) edges.push({ fromId: parentId, toId: id, relation: "HAS_TOPIC", weight: 1, confidence: 1, sourceType: "CATALOG" });
+  }
+
+  const available = new Set(labels);
+  for (const edge of CURATED_RELATIONS[examId] ?? []) {
+    if (!available.has(edge.from) || !available.has(edge.to)) continue;
+    edges.push({ fromId: conceptId(examId, edge.from), toId: conceptId(examId, edge.to), relation: edge.relation, weight: 1, confidence: 1, sourceType: "CURATED" });
+  }
+
+  return { exams: [{ id: examId, name: exam.name, country: exam.country, type: exam.type }], concepts: [...concepts.values()], aliases, edges };
+}
+
+const RULE_SOURCE: Record<DerivationRule, string> = {
+  SYLLABUS: "CATALOG",
+  ONTOLOGY: "ONTOLOGY",
+  VERTICAL_PROGRESSION: "RULE:VERTICAL_PROGRESSION",
+  FAMILY_PREREQUISITE: "RULE:FAMILY_PREREQUISITE",
+  CROSS_BOARD_ALIGNMENT: "RULE:CROSS_BOARD_ALIGNMENT",
+  KEYWORD_CLASSIFIER: "RULE:KEYWORD_CLASSIFIER",
+};
+
+/** Every CBSE / ICSE / ISC class plus the board-independent concept families, as one connected graph. */
+function schoolMaterialization(): Materialization {
+  const graph = curriculumGraph();
+  const coreVersion = examVersionId(CORE_SCHEME_ID);
+  const exams: Materialization["exams"] = [{ id: CORE_SCHEME_ID, name: "VISION Core Concept Scheme", country: "Any", type: "Concept Scheme" }];
+  for (const exam of Object.values(EXAM_CATALOG)) {
+    if (exam.school) exams.push({ id: exam.id, name: exam.name, country: exam.country, type: exam.type });
+  }
+
+  const concepts: ConceptRow[] = [
+    ...graph.families.map(({ id, family }) => ({ id, examId: CORE_SCHEME_ID, examVersionId: coreVersion, parentId: null, name: family.label, slug: semanticSlug(family.id), level: "FAMILY" as const, description: `${family.domain} · ${family.id}` })),
+    ...graph.subjects.map((subject) => ({ id: subject.id, examId: subject.examId, examVersionId: examVersionId(subject.examId), parentId: null, name: subject.name, slug: semanticSlug(subject.name), level: "SUBJECT" as const, description: `${subject.board} Class ${subject.grade}` })),
+    ...graph.topics.map((topic) => ({ id: topic.id, examId: topic.examId, examVersionId: examVersionId(topic.examId), parentId: topic.subjectId, name: topic.label, slug: semanticSlug(topic.label), level: "TOPIC" as const, description: `${topic.board} Class ${topic.grade} · ${topic.subject}` })),
+  ];
+  const aliases = graph.topics.flatMap((topic) => topicAliases(topic.id, topic.label));
+  const edges = graph.edges.map((edge) => ({ fromId: edge.fromId, toId: edge.toId, relation: edge.relation, weight: edge.weight, confidence: edge.confidence, sourceType: RULE_SOURCE[edge.rule] }));
+  return { exams, concepts, aliases, edges };
+}
+
+/**
+ * Idempotent, set-based write of a materialisation: inserts what is missing, updates what drifted and
+ * retracts derived edges that the current rules no longer produce. Curated and learned edges are never touched.
+ */
+async function writeMaterialization({ exams, concepts, aliases, edges }: Materialization) {
+  for (const exam of exams) {
+    const versionId = examVersionId(exam.id);
+    await prisma.examDefinition.upsert({ where: { id: exam.id }, create: exam, update: { name: exam.name, country: exam.country, type: exam.type } });
+    // BUILDING until every row is written, so an interrupted run is retried instead of trusted.
     await prisma.examVersion.upsert({
       where: { id: versionId },
-      create: { id: versionId, examId: id, label: SEMANTIC_CATALOG_VERSION, status: "ACTIVE" },
-      update: { label: SEMANTIC_CATALOG_VERSION, status: "ACTIVE" },
+      create: { id: versionId, examId: exam.id, label: SEMANTIC_CATALOG_VERSION, status: "BUILDING" },
+      update: { label: SEMANTIC_CATALOG_VERSION, status: "BUILDING" },
     });
+  }
 
-    const parentIds = new Map<string, string>();
-    for (const topicName of EXAM_SUBJECTS[id] ?? ["General"]) {
-      const pieces = topicName.split("—").map((part) => part.trim()).filter(Boolean);
-      let parentId: string | null = null;
-
-      if (pieces.length > 1) {
-        const parentName = pieces[0];
-        parentId = parentIds.get(parentName) ?? conceptId(id, parentName);
-        parentIds.set(parentName, parentId);
-        await prisma.learningConcept.upsert({
-          where: { id: parentId },
-          create: { id: parentId, examId: id, examVersionId: versionId, name: parentName, slug: semanticSlug(parentName), level: "SUBJECT" },
-          update: { examVersionId: versionId, name: parentName, status: "ACTIVE" },
-        });
-      }
-
-      const idForTopic = conceptId(id, topicName);
-      await prisma.learningConcept.upsert({
-        where: { id: idForTopic },
-        create: { id: idForTopic, examId: id, examVersionId: versionId, parentId, name: topicName, slug: semanticSlug(topicName), level: "TOPIC" },
-        update: { examVersionId: versionId, parentId, name: topicName, status: "ACTIVE" },
-      });
-
-      const aliases = new Set([topicName, pieces.at(-1) ?? topicName, semanticSlug(topicName)]);
-      for (const alias of aliases) {
-        await prisma.conceptAlias.upsert({
-          where: { conceptId_alias: { conceptId: idForTopic, alias } },
-          create: { conceptId: idForTopic, alias },
-          update: {},
-        });
-      }
-
-      if (parentId) {
-        await prisma.conceptEdge.upsert({
-          where: { fromId_toId_relation: { fromId: parentId, toId: idForTopic, relation: "HAS_TOPIC" } },
-          create: { fromId: parentId, toId: idForTopic, relation: "HAS_TOPIC", sourceType: "CATALOG", reviewStatus: "APPROVED" },
-          update: { confidence: 1, reviewStatus: "APPROVED" },
-        });
-      }
+  const ids = concepts.map((concept) => concept.id);
+  const existing = new Map<string, { name: string; parentId: string | null; examVersionId: string | null; description: string | null; status: string }>();
+  for (const batch of chunks(ids)) {
+    for (const row of await prisma.learningConcept.findMany({ where: { id: { in: batch } }, select: { id: true, name: true, parentId: true, examVersionId: true, description: true, status: true } })) {
+      existing.set(row.id, row);
     }
+  }
 
-    const available = new Set(EXAM_SUBJECTS[id] ?? ["General"]);
-    for (const edge of CURATED_RELATIONS[id] ?? []) {
-      if (!available.has(edge.from) || !available.has(edge.to)) continue;
-      const fromId = conceptId(id, edge.from);
-      const toId = conceptId(id, edge.to);
-      await prisma.conceptEdge.upsert({
-        where: { fromId_toId_relation: { fromId, toId, relation: edge.relation } },
-        create: { fromId, toId, relation: edge.relation, sourceType: "CURATED", confidence: 1, reviewStatus: "APPROVED" },
-        update: { sourceType: "CURATED", confidence: 1, reviewStatus: "APPROVED" },
-      });
+  // Parents before children so the hierarchy foreign key is always satisfied.
+  for (const level of ["FAMILY", "SUBJECT", "TOPIC"] as const) {
+    const missing = concepts.filter((concept) => concept.level === level && !existing.has(concept.id));
+    for (const batch of chunks(missing)) await prisma.learningConcept.createMany({ data: batch });
+  }
+  const drifted = concepts.filter((concept) => {
+    const current = existing.get(concept.id);
+    return current && (current.name !== concept.name || current.parentId !== concept.parentId || current.examVersionId !== concept.examVersionId || current.description !== concept.description || current.status !== "ACTIVE");
+  });
+  for (const batch of chunks(drifted, 100)) {
+    await prisma.$transaction(batch.map((concept) => prisma.learningConcept.update({ where: { id: concept.id }, data: { name: concept.name, parentId: concept.parentId, examVersionId: concept.examVersionId, description: concept.description, status: "ACTIVE" } })));
+  }
+
+  const aliasKeys = new Set<string>();
+  for (const batch of chunks(ids)) {
+    for (const row of await prisma.conceptAlias.findMany({ where: { conceptId: { in: batch } }, select: { conceptId: true, alias: true } })) aliasKeys.add(`${row.conceptId}|${row.alias}`);
+  }
+  const newAliases = aliases.filter((alias) => !aliasKeys.has(`${alias.conceptId}|${alias.alias}`));
+  for (const batch of chunks(newAliases)) await prisma.conceptAlias.createMany({ data: batch });
+
+  const edgeKey = (edge: { fromId: string; toId: string; relation: string }) => `${edge.fromId}|${edge.toId}|${edge.relation}`;
+  const desired = new Map(edges.map((edge) => [edgeKey(edge), edge]));
+  const existingEdges = new Map<string, { id: string; weight: number; confidence: number; sourceType: string; reviewStatus: string }>();
+  for (const batch of chunks(ids)) {
+    for (const row of await prisma.conceptEdge.findMany({ where: { fromId: { in: batch } }, select: { id: true, fromId: true, toId: true, relation: true, weight: true, confidence: true, sourceType: true, reviewStatus: true } })) {
+      existingEdges.set(edgeKey(row), row);
     }
+  }
+
+  const toCreate = [...desired.entries()].filter(([key]) => !existingEdges.has(key)).map(([, edge]) => ({ ...edge, reviewStatus: "APPROVED" }));
+  for (const batch of chunks(toCreate)) await prisma.conceptEdge.createMany({ data: batch });
+
+  const toUpdate = [...desired.entries()].flatMap(([key, edge]) => {
+    const current = existingEdges.get(key);
+    return current && (current.weight !== edge.weight || current.confidence !== edge.confidence || current.sourceType !== edge.sourceType || current.reviewStatus !== "APPROVED") ? [{ id: current.id, edge }] : [];
+  });
+  for (const batch of chunks(toUpdate, 100)) {
+    await prisma.$transaction(batch.map(({ id, edge }) => prisma.conceptEdge.update({ where: { id }, data: { weight: edge.weight, confidence: edge.confidence, sourceType: edge.sourceType, reviewStatus: "APPROVED" } })));
+  }
+
+  const derivedSources = new Set(Object.values(RULE_SOURCE));
+  const retracted = [...existingEdges.entries()].filter(([key, row]) => !desired.has(key) && derivedSources.has(row.sourceType) && row.sourceType !== "CATALOG").map(([, row]) => row.id);
+  for (const batch of chunks(retracted)) await prisma.conceptEdge.deleteMany({ where: { id: { in: batch } } });
+
+  for (const exam of exams) {
+    const versionId = examVersionId(exam.id);
+    await prisma.examVersion.updateMany({ where: { examId: exam.id, id: { not: versionId }, status: "ACTIVE" }, data: { status: "SUPERSEDED" } });
+    await prisma.examVersion.update({ where: { id: versionId }, data: { status: "ACTIVE" } });
+  }
+}
+
+async function materializeOnce(scope: string, versionProbe: string, build: () => Materialization) {
+  if (materializedScopes.has(scope)) return;
+  const pending = inflightScopes.get(scope);
+  if (pending) return pending;
+
+  const task = (async () => {
+    const version = await prisma.examVersion.findUnique({ where: { id: versionProbe }, select: { status: true } });
+    if (version?.status !== "ACTIVE") await writeMaterialization(build());
+    materializedScopes.add(scope);
+  })().finally(() => inflightScopes.delete(scope));
+  inflightScopes.set(scope, task);
+  return task;
+}
+
+/**
+ * Materialise the concept scheme for the requested exams. Cheap after the first call per process:
+ * a version probe skips the write entirely when the catalog version is already active in the database.
+ * Requesting any school exam materialises the whole CBSE / ICSE / ISC graph so cross-board edges resolve.
+ */
+export async function ensureSemanticCatalog(examIds?: string[], options: { force?: boolean } = {}) {
+  const selected = (examIds?.length ? examIds : Object.keys(EXAM_CATALOG)).filter((id) => EXAM_CATALOG[id]);
+  if (options.force) {
+    materializedScopes.clear();
+    for (const id of selected.filter((value) => !EXAM_CATALOG[value].school)) await writeMaterialization(competitiveMaterialization(id));
+    if (selected.some((id) => EXAM_CATALOG[id].school)) await writeMaterialization(schoolMaterialization());
+    return;
+  }
+  for (const id of selected.filter((value) => !EXAM_CATALOG[value].school)) {
+    await materializeOnce(id, examVersionId(id), () => competitiveMaterialization(id));
+  }
+  if (selected.some((id) => EXAM_CATALOG[id].school)) {
+    // The core scheme flips to ACTIVE only after the whole school graph is written, so it doubles as the probe.
+    await materializeOnce(SCHOOL_SCOPE, examVersionId(CORE_SCHEME_ID), schoolMaterialization);
   }
 }
 

@@ -1,0 +1,76 @@
+@prefix vis:  <https://vision.app/ontology#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# Integrity constraints for exported VISION graphs. scripts/validate-kg.ts enforces the same shapes in-process.
+
+vis:ConceptShape a sh:NodeShape ;
+    sh:targetClass skos:Concept ;
+    sh:property [ sh:path skos:prefLabel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype rdf:langString ; sh:minLength 1 ] ;
+    sh:property [ sh:path skos:inScheme ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:ConceptScheme ] ;
+    sh:property [ sh:path skos:broader ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vis:prerequisiteOf ; sh:nodeKind sh:IRI ; sh:disjoint skos:broader ] .
+
+vis:TopicShape a sh:NodeShape ;
+    sh:targetClass vis:Topic ;
+    sh:property [
+        sh:path skos:broader ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class vis:Subject ;
+        sh:message "Every topic belongs to exactly one subject." ;
+    ] ;
+    sh:sparql [
+        sh:message "A topic cannot be its own prerequisite." ;
+        sh:select """
+            PREFIX vis: <https://vision.app/ontology#>
+            SELECT $this WHERE { $this vis:prerequisiteOf $this . }
+        """ ;
+    ] .
+
+vis:SchoolSchemeShape a sh:NodeShape ;
+    sh:targetSubjectsOf vis:board ;
+    sh:property [ sh:path vis:grade ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:maxInclusive 12 ] ;
+    sh:property [ sh:path vis:board ; sh:in ( vis:CBSE vis:ICSE vis:ISC ) ] .
+
+vis:PrerequisiteShape a sh:NodeShape ;
+    sh:targetSubjectsOf vis:prerequisiteOf ;
+    sh:sparql [
+        sh:message "A prerequisite cannot be taught in a later class than the topic that depends on it." ;
+        sh:select """
+            PREFIX vis:  <https://vision.app/ontology#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT $this ?value WHERE {
+                $this vis:prerequisiteOf ?value ;
+                      skos:inScheme/vis:grade ?fromGrade .
+                ?value skos:inScheme/vis:grade ?toGrade .
+                FILTER (?fromGrade > ?toGrade)
+            }
+        """ ;
+    ] .
+
+vis:AlignmentShape a sh:NodeShape ;
+    sh:targetSubjectsOf skos:closeMatch ;
+    sh:sparql [
+        sh:message "Aligned topics must share a class and come from different boards." ;
+        sh:select """
+            PREFIX vis:  <https://vision.app/ontology#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT $this ?value WHERE {
+                $this skos:closeMatch ?value ;
+                      skos:inScheme ?fromScheme .
+                ?value skos:inScheme ?toScheme .
+                ?fromScheme vis:grade ?fromGrade ; vis:board ?fromBoard .
+                ?toScheme vis:grade ?toGrade ; vis:board ?toBoard .
+                FILTER (?fromGrade != ?toGrade || ?fromBoard = ?toBoard)
+            }
+        """ ;
+    ] .
+
+vis:StatementShape a sh:NodeShape ;
+    sh:targetClass rdf:Statement ;
+    sh:property [ sh:path vis:confidence ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minExclusive 0 ; sh:maxInclusive 1 ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:minCount 1 ; sh:nodeKind sh:IRI ] .

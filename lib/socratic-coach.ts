@@ -1,17 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import { EXAM_CATALOG } from "@/lib/exam-catalog";
 import { conceptId, ensureSemanticCatalog } from "@/lib/semantic-layer";
+import { splitTopics } from "@/lib/semantic-ids";
 import { getRemediationPrerequisites } from "@/lib/knowledge-graph";
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function splitSubjects(subject: string | null): string[] {
-  if (!subject) return ["General"];
-  return subject.split(",").map((item) => item.trim()).filter(Boolean);
+  const topics = splitTopics(subject);
+  return topics.length ? topics : ["General"];
 }
 
 export async function buildCoachSnapshot(userId: string) {
-  const examOptions = Object.values(EXAM_CATALOG).map(({ id, name }) => ({ id, name }));
   const [user, profile, assignments, checkIns, storedMessages, focusEvents] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     prisma.coachProfile.findUnique({ where: { userId } }),
@@ -46,7 +46,6 @@ export async function buildCoachSnapshot(userId: string) {
       profile: null,
       studentName: user?.name ?? "Student",
       detectedExam,
-      examOptions,
       messages: storedMessages.reverse(),
     };
   }
@@ -206,7 +205,6 @@ export async function buildCoachSnapshot(userId: string) {
   return {
     studentName: user?.name ?? "Student",
     profile,
-    examOptions,
     detectedExam,
     topics: topicInsights,
     plan,

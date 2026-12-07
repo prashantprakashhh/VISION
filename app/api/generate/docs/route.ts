@@ -1,57 +1,29 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/google-auth";
-import { jsonrepair } from "jsonrepair";
 import { prisma } from "@/lib/prisma";
-import { DOCUMENT_SYSTEM_PROMPT, buildDocumentPrompt } from "@/lib/prompts";
+import { EXAM_CATALOG } from "@/lib/exam-catalog";
+import { buildDocumentPrompt, buildDocumentSystemPrompt } from "@/lib/prompts";
 import { formatEvidenceContext, retrieveForMock } from "@/lib/rag";
 import { getSemanticContext } from "@/lib/semantic-layer";
+import { splitTopics } from "@/lib/semantic-ids";
 import { filterDuplicateQuestions } from "@/lib/question-quality";
 import { ensurePromptVersion, finishAIRun, startAIRun } from "@/lib/ai-observability";
-import { sanitizeSvgMarkup } from "@/lib/svg-safety";
 import { rateLimit } from "@/lib/rate-limit";
+import {
+  generationProfile,
+  isStructurallyValid,
+  normalizeCognitiveLevel,
+  normalizeDifficulty,
+  normalizeQuestionType,
+  normalizeSvg,
+  parseDifficultyMix,
+  parseModelJson,
+  responseText,
+  GEMINI_MODEL,
+} from "@/lib/generation";
 
-const MODEL = "gemini-3.5-flash";
-const PROMPT_KEY = "document-question-generation";
-const PROMPT_VERSION = 2;
-
-type GeneratedQuestion = {
-  question: string;
-  options: string[];
-  correctAnswer: number;
-  questionType?: string;
-  difficulty?: string;
-  diagramSvg?: string | null;
-  expectedAnswer?: string | null;
-  explanation: string;
-  hint?: string;
-  memoryTip?: string;
-  evidenceIds?: string[];
-  conceptId?: string;
-  cognitiveLevel?: string;
-};
-
-function parseJSON(text: string): { mcqs?: GeneratedQuestion[] } {
-  const stripped = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
-  return JSON.parse(jsonrepair(stripped));
-}
-
-function normalizeQuestionType(value?: string): string {
-  return value?.toUpperCase().trim() === "SUBJECTIVE" ? "SUBJECTIVE" : "OBJECTIVE";
-}
-
-function normalizeDifficulty(value?: string): string {
-  return value?.toUpperCase().trim() === "TOUGH" ? "TOUGH" : "MEDIUM";
-}
-
-function normalizeCognitiveLevel(value?: string): string {
-  const normalized = value?.toUpperCase().trim();
-  return ["REMEMBER", "UNDERSTAND", "APPLY", "ANALYZE", "EVALUATE"].includes(normalized ?? "") ? normalized! : "APPLY";
-}
-
-function normalizeSvg(value?: string | null): string | null {
-  return sanitizeSvgMarkup(value);
-}
+const PROMPT_VERSION = 3;
 
 export async function POST(req: NextRequest) {
   const { userId } = await auth();
@@ -84,18 +56,23 @@ export async function POST(req: NextRequest) {
     }, { status: 409 });
   }
 
-  const selectedNames = mock.subject?.split(",").map((item) => item.trim()).filter(Boolean) ?? [];
+  const exam = EXAM_CATALOG[mock.examType] ?? EXAM_CATALOG.CUSTOM;
+  const profile = generationProfile(exam, parseDifficultyMix(body.difficulty));
+  const systemPrompt = buildDocumentSystemPrompt(profile);
+  const promptKey = `document-question-generation/${exam.id}`;
+  const selectedNames = splitTopics(mock.subject);
   const semantic = await getSemanticContext(mock.examType, selectedNames);
   const query = `${mock.examType} ${selectedNames.join(" ")} high-yield concepts misconceptions applications exam questions`;
 
-  await ensurePromptVersion({ key: PROMPT_KEY, version: PROMPT_VERSION, content: DOCUMENT_SYSTEM_PROMPT, model: MODEL });
-  const run = await startAIRun({ userId, operation: "GENERATE_DOCUMENT_QUIZ", model: MODEL, promptKey: PROMPT_KEY, promptVersion: PROMPT_VERSION });
+  await ensurePromptVersion({ key: promptKey, version: PROMPT_VERSION, content: systemPrompt, model: GEMINI_MODEL });
+  const run = await startAIRun({ userId, operation: "GENERATE_DOCUMENT_QUIZ", model: GEMINI_MODEL, promptKey, promptVersion: PROMPT_VERSION });
 
   try {
     const evidence = await retrieveForMock({ mockId, query, topK: Math.min(24, Math.max(10, questionCount * 2)), traceId: run.traceId, aiRunId: run.id });
     if (!evidence.length) throw new Error("No relevant evidence could be retrieved from the indexed documents");
 
     const prompt = buildDocumentPrompt(
+      profile,
       formatEvidenceContext(evidence),
       questionCount,
       mock.documents.map((document) => document.fileName).join(", "),
@@ -103,10 +80,10 @@ export async function POST(req: NextRequest) {
     );
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const response = await ai.models.generateContent({
-      model: MODEL,
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
-        systemInstruction: DOCUMENT_SYSTEM_PROMPT,
+        systemInstruction: systemPrompt,
         tools: [{ googleSearch: {} }],
         responseMimeType: "application/json",
         maxOutputTokens: 32768,
@@ -114,16 +91,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const parsed = parseJSON(response.text ?? "");
+    const parsed = parseModelJson(responseText(response));
     const allowedConcepts = new Set(semantic.concepts.map((concept) => concept.id));
     const evidenceById = new Map(evidence.map((item) => [item.evidenceId, item]));
-    const structurallyValid = (parsed.mcqs ?? []).filter((question) =>
-      question.question?.trim() &&
-      Array.isArray(question.options) && question.options.length === 4 &&
-      Number.isInteger(question.correctAnswer) && question.correctAnswer >= 0 && question.correctAnswer <= 3 &&
-      question.explanation?.trim() &&
-      question.evidenceIds?.some((id) => evidenceById.has(id))
-    );
+    const structurallyValid = (parsed.mcqs ?? []).filter((question) => isStructurallyValid(question) && question.evidenceIds?.some((id) => evidenceById.has(id)));
 
     const existing = await prisma.question.findMany({
       where: { mock: { examType: mock.examType }, mockId: { not: mockId } },
@@ -149,7 +120,7 @@ export async function POST(req: NextRequest) {
             options: JSON.stringify(question.options),
             correctAnswer: question.correctAnswer,
             questionType: normalizeQuestionType(question.questionType),
-            difficulty: normalizeDifficulty(question.difficulty),
+            difficulty: normalizeDifficulty(question.difficulty, profile.allowedDifficulties),
             diagramSvg: normalizeSvg(question.diagramSvg),
             expectedAnswer: question.expectedAnswer ?? null,
             explanation: question.explanation,
@@ -175,7 +146,7 @@ export async function POST(req: NextRequest) {
         data: {
           totalQuestions: quality.accepted.length,
           examVersionId: semantic.examVersionId,
-          aiModel: MODEL,
+          aiModel: GEMINI_MODEL,
           inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
           outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
         },

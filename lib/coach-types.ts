@@ -95,7 +95,6 @@ export interface CoachSnapshot {
   studentName: string;
   profile: CoachProfileData | null;
   detectedExam: string | null;
-  examOptions: Array<{ id: string; name: string }>;
   topics?: CoachTopicData[];
   plan?: CoachPlanItem[];
   checkIns?: CoachCheckInData[];

@@ -1,6 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, Check, Sparkles } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { MarketingNav } from "@/components/layout/MarketingNav";
+import { MarketingFooter } from "@/components/layout/MarketingFooter";
+import { cn } from "@/lib/utils";
+
+export const metadata = { title: "Pricing" };
 
 const PLANS = [
   {
@@ -8,13 +12,14 @@ const PLANS = [
     price: "€0",
     suffix: "",
     description: "Current access while VISION validates learning quality and capacity.",
-    cta: "Create Account",
+    cta: "Create account",
     href: "/sign-up",
     featured: false,
     features: [
-      "Assigned mock exams",
+      "CBSE, ICSE and ISC mocks, Class 1–12",
+      "Competitive exam practice",
       "Socratic Coach and focus mode",
-      "Concept-level scorecard",
+      "Knowledge-graph explorer and scorecard",
       "Persona tutors and study rooms",
     ],
   },
@@ -23,7 +28,7 @@ const PLANS = [
     price: "Waitlist",
     suffix: "",
     description: "Planned individual capacity upgrades. Billing is not active yet.",
-    cta: "Join Product Waitlist",
+    cta: "Join the waitlist",
     href: "/contact#contact-form",
     featured: true,
     features: [
@@ -39,7 +44,7 @@ const PLANS = [
     price: "Custom",
     suffix: "",
     description: "For schools evaluating a governed, private deployment.",
-    cta: "Discuss a Pilot",
+    cta: "Discuss a pilot",
     href: "/contact",
     featured: false,
     features: [
@@ -52,53 +57,49 @@ const PLANS = [
   },
 ];
 
+const FAQ = [
+  ["Is VISION free right now?", "Yes. Early access is free and no payment details are collected. We will announce paid plans well before any billing starts."],
+  ["Which boards and classes are covered?", "CBSE Class 1–12, ICSE Class 1–10 and ISC Class 11–12, plus competitive exams such as JEE, NEET, GATE, CAT and UPSC."],
+  ["Can a school run a private deployment?", "Yes. Institution pilots include a privacy review, role configuration and agreed retention settings before any student data is collected."],
+] as const;
+
 export default function PricingPage() {
   return (
-    <div className="min-h-screen overflow-x-hidden text-white">
-      <MarketingNav currentPage="pricing" />
+    <div className="min-h-screen overflow-x-hidden">
+      <MarketingNav />
 
       <main>
-        <section className="mx-auto max-w-6xl px-5 py-20 text-center sm:px-8 sm:py-24">
-          <p className="section-title">Pricing</p>
-          <h1 className="mx-auto max-w-4xl text-4xl font-black leading-tight tracking-normal sm:text-6xl">
-            Plans that scale from solo practice to classrooms.
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-white/55 sm:text-lg">
-            VISION is currently in early access. Paid billing and commercial entitlements are not active yet.
-          </p>
+        <section className="relative">
+          <div className="grid-bg pointer-events-none absolute inset-0 opacity-50" />
+          <div className="relative mx-auto max-w-4xl px-5 py-20 text-center sm:px-8 sm:py-24">
+            <p className="section-title text-center animate-fade-up">Pricing</p>
+            <h1 className="hero-title animate-fade-up text-white [animation-delay:60ms]">Simple while we&apos;re in early access.</h1>
+            <p className="mx-auto mt-6 max-w-xl animate-fade-up text-[17px] leading-8 text-neutral-400 [animation-delay:120ms]">
+              Everything a student needs is free today. Paid capacity and institution plans are on the way.
+            </p>
+          </div>
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8">
-          <div className="grid gap-5 lg:grid-cols-3">
-            {PLANS.map((plan) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {PLANS.map((plan, i) => (
               <div
                 key={plan.name}
-                className={`relative flex flex-col p-7 ${plan.featured ? "lp-card border-[#f43f5e]/60" : "card-surface"}`}
+                data-reveal
+                style={{ "--reveal-delay": `${i * 80}ms` } as React.CSSProperties}
+                className={cn("relative flex flex-col rounded-2xl border p-7", plan.featured ? "border-brand/50 bg-surface shadow-[0_30px_80px_-40px_rgba(215,25,32,0.45)]" : "border-line bg-canvas-raised")}
               >
-                {plan.featured && (
-                  <div className="absolute -top-3 left-7 inline-flex items-center gap-1.5 rounded-full border border-[#fb7185]/40 bg-[#f43f5e] px-3 py-1 text-xs font-semibold text-white shadow-lg shadow-[#f43f5e]/20">
-                    <Sparkles className="h-3 w-3" /> Most Popular
-                  </div>
-                )}
-
-                <div className="mb-7">
-                  <h2 className="text-xl font-bold text-white">{plan.name}</h2>
-                  <p className="mt-2 min-h-12 text-sm leading-6 text-white/50">{plan.description}</p>
-                </div>
-
-                <div className="mb-7">
-                  <span className="text-4xl font-black tracking-normal text-white">{plan.price}</span>
-                  {plan.suffix && <span className="ml-1 text-sm text-white/42">{plan.suffix}</span>}
-                </div>
-
-                <Link href={plan.href} className={`${plan.featured ? "btn-primary" : "btn-ghost"} mb-7 w-full justify-center py-3`}>
+                {plan.featured && <span className="badge badge-red absolute right-6 top-6">Coming soon</span>}
+                <h2 className="text-lg font-semibold text-white">{plan.name}</h2>
+                <p className="mt-2 min-h-12 text-sm leading-6 text-neutral-400">{plan.description}</p>
+                <p className="mt-6 text-4xl font-semibold tracking-tight text-white">{plan.price}</p>
+                <Link href={plan.href} className={cn(plan.featured ? "btn-primary" : "btn-ghost", "mt-7 w-full py-3")}>
                   {plan.cta}
                 </Link>
-
-                <ul className="space-y-3">
+                <ul className="mt-7 space-y-3 border-t border-line pt-6">
                   {plan.features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-white/60">
-                      <Check className="mt-1 h-4 w-4 shrink-0 text-[#fb7185]" />
+                    <li key={feature} className="flex items-start gap-2.5 text-sm leading-6 text-neutral-300">
+                      <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-brand-ink" />
                       {feature}
                     </li>
                   ))}
@@ -108,24 +109,26 @@ export default function PricingPage() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-5xl px-5 pb-24 sm:px-8">
-          <div className="lp-card p-8 text-center sm:p-12">
-            <p className="section-title">Transparent early access</p>
-            <h2 className="text-3xl font-black tracking-normal text-white sm:text-4xl">Try VISION before you commit.</h2>
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-white/52 sm:text-base">
-              Create an account and evaluate the learning experience. No payment is collected in the current release.
-            </p>
-            <Link href="/sign-up" className="btn-primary mt-8 px-7 py-3">
-              Create Free Account <ArrowRight className="h-4 w-4" />
-            </Link>
+        <section className="mx-auto max-w-3xl px-5 pb-24 sm:px-8">
+          <p className="section-title">Questions</p>
+          <div className="divide-y divide-line border-y border-line">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group py-5" data-reveal>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium text-white">
+                  {q}
+                  <span className="text-xl leading-none text-neutral-500 transition-transform duration-300 group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-sm leading-7 text-neutral-400">{a}</p>
+              </details>
+            ))}
+          </div>
+          <div className="mt-12 text-center">
+            <Link href="/sign-up" className="btn-primary px-7 py-3 text-[15px]">Create free account <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/10 px-5 py-8 text-center text-sm text-white/30 sm:px-8">
-        <div className="mb-3 flex justify-center gap-5 text-xs"><Link href="/privacy" className="hover:text-white">Privacy</Link><Link href="/terms" className="hover:text-white">Terms</Link><Link href="/ai-transparency" className="hover:text-white">AI transparency</Link></div>
-        © {new Date().getFullYear()} VISION. All rights reserved.
-      </footer>
+      <MarketingFooter />
     </div>
   );
 }

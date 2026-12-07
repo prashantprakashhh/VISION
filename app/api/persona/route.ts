@@ -1,33 +1,17 @@
-import { auth } from "@/lib/google-auth";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/google-auth";
+import { proxyToBackend } from "@/lib/backend-proxy";
+import { rateLimit } from "@/lib/rate-limit";
 
-const BACKEND = process.env.BACKEND_URL ?? "http://localhost:8000";
-
-async function proxy(req: NextRequest, path: string) {
-  const { getToken } = await auth();
-  const token = await getToken();
-  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const url = `${BACKEND}${path}`;
-  const body = req.method !== "GET" && req.method !== "DELETE" ? await req.text() : undefined;
-
-  const res = await fetch(url, {
-    method: req.method,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body,
-  });
-
-  const data = await res.json().catch(() => ({}));
-  return NextResponse.json(data, { status: res.status });
+export async function GET(req: NextRequest) {
+  return proxyToBackend(req, "/api/persona/list");
 }
 
 export async function POST(req: NextRequest) {
-  return proxy(req, "/api/persona/create");
-}
-
-export async function GET(req: NextRequest) {
-  return proxy(req, "/api/persona/list");
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!rateLimit(`persona-create:${userId}`, 6, 60 * 60 * 1000).allowed) {
+    return NextResponse.json({ error: "You can create up to 6 tutors an hour. Try again later." }, { status: 429 });
+  }
+  return proxyToBackend(req, "/api/persona/create");
 }

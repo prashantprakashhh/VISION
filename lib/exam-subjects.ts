@@ -1,3 +1,5 @@
+import { BOARDS, SYLLABUS, schoolExamId } from "@/lib/curriculum";
+
 /** Subjects / topic areas per exam — used to populate the subject picker on the teacher create page */
 export const EXAM_SUBJECTS: Record<string, string[]> = {
   NEET_PG: [
@@ -133,4 +135,16 @@ export const EXAM_SUBJECTS: Record<string, string[]> = {
   ],
 
   CUSTOM: ["Custom Topic"],
+  ...schoolSubjects(),
 };
+
+/** "Subject — Topic" labels for every CBSE / ICSE / ISC class, derived from the curriculum tables. */
+function schoolSubjects(): Record<string, string[]> {
+  const entries: Record<string, string[]> = {};
+  for (const board of Object.values(BOARDS)) {
+    for (const grade of board.grades) {
+      entries[schoolExamId(board.id, grade)] = Object.entries(SYLLABUS[board.id][grade] ?? {}).flatMap(([subject, topics]) => topics.map((topic) => `${subject} — ${topic}`));
+    }
+  }
+  return entries;
+}

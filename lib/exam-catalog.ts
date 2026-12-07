@@ -1,3 +1,5 @@
+import { allSchoolExams, type BoardId, type Grade } from "@/lib/curriculum";
+
 export interface ExamInfo {
   id: string;
   name: string;
@@ -7,7 +9,26 @@ export interface ExamInfo {
   defaultQuestions: number;
   sections: string[];
   markingScheme: string;
+  /** Present only for school-board exams (CBSE / ICSE / ISC, Class 1–12). */
+  school?: { board: BoardId; grade: Grade };
 }
+
+const SCHOOL_EXAMS: Record<string, ExamInfo> = Object.fromEntries(
+  allSchoolExams().map((exam) => [
+    exam.id,
+    {
+      id: exam.id,
+      name: exam.name,
+      country: "India",
+      type: "School Board",
+      defaultDurationMinutes: exam.duration,
+      defaultQuestions: exam.questions,
+      sections: exam.sections,
+      markingScheme: "+1 correct, no negative marking",
+      school: { board: exam.board, grade: exam.grade },
+    } satisfies ExamInfo,
+  ]),
+);
 
 export const EXAM_CATALOG: Record<string, ExamInfo> = {
   NEET_PG: {
@@ -150,12 +171,16 @@ export const EXAM_CATALOG: Record<string, ExamInfo> = {
     sections: ["General"],
     markingScheme: "Custom",
   },
+  ...SCHOOL_EXAMS,
 };
 
 export const EXAM_LIST = Object.values(EXAM_CATALOG);
+export const COMPETITIVE_EXAM_LIST = EXAM_LIST.filter((exam) => !exam.school);
+export const SCHOOL_EXAM_LIST = EXAM_LIST.filter((exam) => exam.school);
 
+/** Competitive exams grouped by region; school exams are selected through board → class instead. */
 export const EXAMS_BY_COUNTRY = {
-  India: EXAM_LIST.filter((e) => e.country === "India"),
+  India: COMPETITIVE_EXAM_LIST.filter((e) => e.country === "India"),
   USA: EXAM_LIST.filter((e) => e.country === "USA"),
   International: EXAM_LIST.filter((e) => e.country === "International"),
   Custom: EXAM_LIST.filter((e) => e.country === "Any"),

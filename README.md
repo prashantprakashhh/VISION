@@ -1,77 +1,58 @@
-# VISION — AI-Powered Exam Preparation
+# VISION
 
-VISION is a full-stack learning platform for competitive-exam preparation. It combines adaptive practice, AI-assisted question generation, evidence-aware coaching, mock exams, teacher workflows, gamified achievements, collaborative study channels, and role-based administration in one workspace.
+**A curriculum knowledge graph that drives exam preparation.** VISION models every syllabus it supports (CBSE Class 1–12, ICSE Class 1–10, ISC Class 11–12, and the major competitive exams) as a typed, validated graph of topics and prerequisites. Practice, mocks, coaching, and analytics all read from and write back to that graph, so a weak score is traced to the prerequisite that actually caused it.
 
-> The repository contains a Next.js web application and a FastAPI service. Google OAuth 2.0 provides identity, while short-lived server-issued tokens protect communication with the Python API.
+## What it does
 
-## Highlights
-
-### For students
-
-- Adaptive dashboards, readiness signals, scorecards, and learning analytics
-- Timed mock exams with autosave, hints, explanations, and detailed results
-- Evidence-aware Socratic coaching and configurable AI tutor personas
-- Focus sessions, achievements, points, streaks, and learning games
-- Discord-inspired study servers with channels, persistent messages, member presence, reactions, search, AI tutor commands, and private/public rooms
-
-### For teachers
-
-- Generate exam-style question sets from web research or uploaded documents
-- Create, edit, publish, and assign mock exams
-- Enroll learners and monitor assignment outcomes
-- Review student performance and teaching signals
-
-### For administrators
-
-- Role and user management
-- Mock and platform oversight
-- AI-run observability, quality evaluation, and update review
-- Operational analytics and health monitoring
+| | |
+|---|---|
+| **Curriculum graph** | 1,230 topics · 2,512 prerequisite edges · 541 cross-board alignments, derived from one source of truth and checked by SHACL-style shapes (`npm run kg:validate`). Exportable as Turtle or JSON-LD with PROV-O provenance (`/api/graph/export`). Ontology in `public/ontology/`. |
+| **Graph explorer** | Interactive prerequisite and dependent paths per topic, with learner mastery overlaid. |
+| **Mock generation** | Board → class → subject → chapter selection for school exams, exam → section for competitive ones. Questions are generated against syllabus nodes and grounded with retrieval. |
+| **Practice & mocks** | Timed exams with autosave, a question palette, flagging, and keyboard shortcuts. Every response updates topic mastery. |
+| **Coach** | Evidence-aware Socratic coaching that walks back along prerequisite edges instead of handing out answers. |
+| **Persona tutors** | Research-grounded famous or original tutors with portraits, streamed answers, and per-topic sessions. |
+| **Study rooms** | Shared rooms with persistent messages and an AI participant. |
+| **Teachers & admins** | Publish and assign mocks, follow cohort outcomes, and audit AI runs and quality evaluations. |
 
 ## Technology
 
 | Area | Stack |
 |---|---|
-| Web | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui |
-| Authentication | Google OAuth 2.0, Auth.js, HTTP-only JWT sessions |
-| Web data | Prisma 7 with SQLite/libSQL locally |
-| API | FastAPI, Pydantic, SQLAlchemy 2 async |
-| Production data | PostgreSQL/Neon, pgvector, Alembic |
-| AI | Google Gemini, Anthropic Claude, sentence-transformers |
-| Files | Cloudinary |
-| Observability | Prometheus instrumentation, structured logging, optional Sentry |
-| Deployment | Next.js-compatible hosting for the web app; Railway configuration for FastAPI |
+| Web | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS |
+| Auth | Google OAuth 2.0 via Auth.js; short-lived audience-bound JWTs for the API |
+| Web data | Prisma 7 on SQLite/libSQL |
+| Knowledge graph | Typed TS curriculum model → derived graph → shape validation → RDF (Turtle / JSON-LD), SKOS + PROV-O |
+| AI | Google Gemini (structured output, grounding, streaming), graph-aware retrieval |
+| Service API | FastAPI + async SQLAlchemy: persona tutors and study rooms |
+| Media | Cloudinary |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Student / Teacher / Admin] --> W[Next.js web app]
-    W --> O[Google OAuth 2.0]
-    W --> P[(Prisma / SQLite or libSQL)]
-    W -->|Short-lived audience-restricted JWT| A[FastAPI service]
-    A --> D[(SQLite local / PostgreSQL production)]
-    A --> V[(pgvector index)]
-    W --> G[Gemini / Claude]
+    U[Student / Teacher / Admin] --> W[Next.js app]
+    W --> O[Google OAuth]
+    W --> KG[Curriculum graph<br/>validated · RDF export]
+    W --> P[(Prisma · SQLite/libSQL)]
+    W --> G[Gemini]
+    W -->|short-lived JWT| A[FastAPI: personas + rooms]
+    A --> D[(SQLite dev / PostgreSQL prod)]
     A --> G
-    W --> C[Cloudinary]
-    A --> C
+    A --> C[Cloudinary]
 ```
-
-Browser clients authenticate with Google through the Next.js application. Backend bearer tokens are minted only on the server, expire quickly, and are restricted by issuer and audience. The browser never receives backend service credentials.
 
 ## Repository layout
 
 ```text
-app/          Next.js routes, dashboards, and route handlers
-backend/      FastAPI application, models, schemas, routers, and services
-components/   Shared React UI and feature components
-lib/          Authentication, authorization, AI, RAG, and domain utilities
-prisma/       Prisma schema, migrations, and seed script
-scripts/      Backfills, AI evaluation, architecture tests, and secret scanning
-docs/         Architecture and product documentation
-infra/        Infrastructure helpers, including pgvector setup
-public/       Static assets, PWA service worker, and offline resources
+app/            Routes, dashboards, and API route handlers
+components/     UI and feature components
+lib/curriculum/ Boards, syllabi, graph derivation, validation, RDF serialisation
+lib/            Auth, AI, retrieval, learner model, domain utilities
+backend/        FastAPI service (personas, study rooms)
+prisma/         Schema, migrations, seed
+scripts/        KG validation, AI architecture tests and evaluation, backfills, secret scan
+public/         Ontology files, PWA assets
 ```
 
 ## Prerequisites
@@ -81,7 +62,7 @@ public/       Static assets, PWA service worker, and offline resources
 - Python 3.12
 - A Google Cloud OAuth web client
 - A Gemini API key for AI features
-- Optional: Anthropic, Cloudinary, PostgreSQL/Neon, pgvector, Redis, and Sentry credentials
+- Optional: Cloudinary, PostgreSQL/Neon and Sentry credentials
 
 ## Local setup
 
@@ -189,8 +170,8 @@ Open:
 
 Use the committed templates as the source of truth:
 
-- `.env.local.example` — Next.js, OAuth, AI, storage, and retrieval configuration
-- `backend/.env.example` — FastAPI, database, AI, storage, and observability configuration
+- `.env.local.example`: Next.js, OAuth, AI, storage and retrieval settings
+- `backend/.env.example`: FastAPI, database, AI, storage and observability settings
 
 Real environment files are excluded by `.gitignore`. Never commit `.env`, `.env.local`, `backend/.env`, credentials, private keys, local databases, or generated build directories.
 
@@ -202,6 +183,9 @@ Real environment files are excluded by `.gitignore`. Never commit `.env`, `.env.
 | `npm run build` | Build the production web application |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Run TypeScript validation |
+| `cd backend && python -m pytest -q` | Run API tests |
+| `npm run check` | Lint, type-check, KG validation, AI tests and evaluation |
+| `npm run kg:validate` | Derive the curriculum graph and run the shapes (`--verbose` lists unclassified topics) |
 | `npm run security:secrets` | Scan every Git-eligible file for secrets |
 | `npm run ai:test` | Run AI architecture checks |
 | `npm run ai:evaluate` | Run AI quality evaluation |
@@ -238,6 +222,7 @@ If a credential is ever printed publicly or committed, revoke and rotate it at t
 
 - `docs/semantic-rag.md` — semantic retrieval and graph-enhanced RAG
 - `docs/achievement-points.md` — achievement and points model
+- `public/ontology/vision.ttl`, `vision-shapes.ttl` — ontology and shapes
 - `backend/README.md` — FastAPI endpoints, environment, and deployment details
 
 ## Deployment notes
@@ -248,7 +233,3 @@ If a credential is ever printed publicly or committed, revoke and rotate it at t
 - Use PostgreSQL/Neon and Alembic migrations for production backend data.
 - Keep `AUTH_SECRET` synchronized between the web and API deployments. If `AI_MESSAGE_SIGNING_KEY` is configured, keep that value synchronized as well.
 - Never expose server-only values through variables prefixed with `NEXT_PUBLIC_`.
-
-## Project status
-
-VISION is under active development. APIs, database migrations, AI models, and deployment settings should be reviewed before a production release.

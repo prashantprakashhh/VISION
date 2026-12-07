@@ -1,255 +1,119 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { EXAMS_BY_COUNTRY, ExamInfo } from "@/lib/exam-catalog";
-import { EXAM_SUBJECTS } from "@/lib/exam-subjects";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Globe, Clock, Hash, ChevronDown } from "lucide-react";
+import { ArrowRight, Globe, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { FormStep, GenerationProgress } from "@/components/curriculum/BuilderParts";
+import { ExamPicker } from "@/components/curriculum/ExamPicker";
+import { PaperSettings } from "@/components/curriculum/PaperSettings";
+import { TopicPicker } from "@/components/curriculum/TopicPicker";
+import { EXAM_CATALOG } from "@/lib/exam-catalog";
+import type { DifficultyMix } from "@/lib/generation-profile";
+import { splitTopicLabel } from "@/lib/semantic-ids";
 
-export default function CreateWebMockPage() {
+const STAGES = ["Resolving topics against the curriculum graph", "Researching official papers and syllabus", "Drafting questions in the board's style", "Validating, de-duplicating and saving"];
+
+export default function CreateWebMockPage({ searchParams }: { searchParams: Promise<{ exam?: string; topic?: string }> }) {
+  const params = use(searchParams);
+  const requested = params.exam && EXAM_CATALOG[params.exam] ? params.exam : null;
   const router = useRouter();
-  const [selectedExam, setSelectedExam] = useState<ExamInfo | null>(null);
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
-  const [questionCount, setQuestionCount] = useState(10);
-  const [mockTitle, setMockTitle] = useState("");
+  const [examId, setExamId] = useState<string | null>(requested);
+  const [topics, setTopics] = useState<string[]>(requested && params.topic ? [params.topic.slice(0, 300)] : []);
+  const [difficulty, setDifficulty] = useState<DifficultyMix>("MIXED");
+  const [questionCount, setQuestionCount] = useState(20);
+  const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(false);
-  const [customSubject, setCustomSubject] = useState(false);
-  const [customSubjectInput, setCustomSubjectInput] = useState("");
 
-  const subjects = selectedExam ? (EXAM_SUBJECTS[selectedExam.id] ?? []) : [];
+  const exam = examId ? EXAM_CATALOG[examId] : null;
+  const ready = Boolean(exam && topics.length);
+  const placeholder = exam ? `${exam.name} · ${topics.length === 1 ? splitTopicLabel(topics[0]).topic : topics.length ? `${topics.length} topics` : "Topics"}` : "Mock title";
 
-  function selectExam(exam: ExamInfo) {
-    setSelectedExam(exam);
-    setSelectedSubjects([]);
-    setMockTitle("");
-    setCustomSubject(false);
-    setCustomSubjectInput("");
+  function chooseExam(next: string) {
+    if (next === examId) return;
+    setExamId(next);
+    setTopics([]);
+    setDifficulty("MIXED");
   }
 
-  function toggleSubject(s: string) {
-    setSelectedSubjects(prev =>
-      prev.includes(s)
-        ? prev.filter(x => x !== s)  // Remove if already selected
-        : [...prev, s]                // Add if not selected
-    );
-    setCustomSubject(false);
-  }
-
-  function addCustomSubject() {
-    const custom = customSubjectInput.trim();
-    if (custom && !selectedSubjects.includes(custom)) {
-      setSelectedSubjects(prev => [...prev, custom]);
-      setCustomSubjectInput("");
-      setCustomSubject(false);
-    }
-  }
-
-  async function handleGenerate() {
-    if (!selectedExam || selectedSubjects.length === 0) {
-      toast.error("Please select an exam and at least one subject/topic");
-      return;
-    }
+  async function generate() {
+    if (!exam || !topics.length) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/generate/web", {
+      const response = await fetch("/api/generate/web", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          examType: selectedExam.id,
-          subjects: selectedSubjects,  // Send array of subjects
-          questionCount,
-          mockTitle: mockTitle.trim() || undefined,
-        }),
+        body: JSON.stringify({ examType: exam.id, subjects: topics, questionCount, difficulty, mockTitle: title.trim() || undefined }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.debugId ? `${data.error} (debug: ${data.debugId})` : data.error);
-      toast.success(`Generated ${data.questionCount} questions across ${selectedSubjects.length} topic${selectedSubjects.length > 1 ? 's' : ''}!`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.traceId ? `${data.error} (trace ${data.traceId})` : data.error);
+      toast.success(`Generated ${data.questionCount} questions${data.duplicateRejected ? ` · ${data.duplicateRejected} near-duplicates dropped` : ""}`);
       router.push(`/teacher/mocks/${data.mock.id}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Generation failed");
-    } finally {
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Generation failed");
       setLoading(false);
     }
   }
 
   return (
-    <div className="space-y-8 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-1">Create via Web Search</h1>
-        <p className="text-sm text-white/40">
-          Searches 10 years of official papers and generates predictor questions in the exam&apos;s exact style.
+    <div className="max-w-6xl space-y-8">
+      <header className="animate-fade-up">
+        <p className="eyebrow eyebrow-red">Create · Web research</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Generate a syllabus-grounded mock</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-400">
+          Pick a board and class or a competitive exam. Topics resolve to curriculum-graph concepts, so questions respect prerequisites and stay inside the class&apos;s scope.
         </p>
-      </div>
+      </header>
 
-      {/* Step 1 — Exam */}
-      <div>
-        <p className="text-xs font-semibold text-white/30 uppercase tracking-widest mb-3">1 · Select exam</p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          {Object.entries(EXAMS_BY_COUNTRY).map(([country, exams]) => (
-            <div key={country}>
-              <p className="text-[11px] text-white/25 font-medium mb-2 uppercase tracking-wider">{country}</p>
-              <div className="flex flex-wrap gap-2">
-                {exams.map((exam) => (
-                  <button
-                    key={exam.id}
-                    onClick={() => selectExam(exam)}
-                    className={cn(
-                      "px-3.5 py-1.5 rounded-full border text-sm font-medium transition-all",
-                      selectedExam?.id === exam.id
-                        ? "border-[#f43f5e] bg-[#f43f5e]/15 text-white"
-                        : "border-white/10 bg-white/[0.02] text-white/50 hover:border-white/30 hover:text-white"
-                    )}
-                  >
-                    {exam.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+          <FormStep index={1} title="Exam" hint="School boards cover CBSE 1–12, ICSE 1–10 and ISC 11–12.">
+            <ExamPicker value={examId} onChange={chooseExam} />
+          </FormStep>
 
-        {/* Exam details chip */}
-        {selectedExam && (
-          <div className="card-surface mt-4 flex flex-wrap items-center gap-4 px-4 py-3 text-xs text-white/50">
-            <span className="font-semibold text-white/80">{selectedExam.name}</span>
-            <Badge variant="outline" className="text-[11px] border-white/10 text-white/40">{selectedExam.type}</Badge>
-            <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{selectedExam.defaultDurationMinutes} min</span>
-            <span className="flex items-center gap-1"><Hash className="w-3 h-3" />{selectedExam.defaultQuestions} Qs</span>
-            <span>{selectedExam.markingScheme}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Step 2 — Subject (Multi-select) */}
-      {selectedExam && (
-        <div>
-          <p className="text-xs font-semibold text-white/30 uppercase tracking-widest mb-3">
-            2 · Select topics <span className="text-white/20 font-normal">(select multiple)</span>
-          </p>
-
-          {/* Selected topics display */}
-          {selectedSubjects.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-3 p-3 rounded-xl border border-white/10 bg-white/[0.03]">
-              <span className="text-xs text-white/40 font-medium">Selected ({selectedSubjects.length}):</span>
-              {selectedSubjects.map((s) => (
-                <Badge key={s} className="bg-white/[0.08] text-white/70 border-white/10 flex items-center gap-1.5">
-                  {s}
-                  <button
-                    onClick={() => toggleSubject(s)}
-                    className="hover:text-white transition-colors"
-                  >
-                    ×
-                  </button>
-                </Badge>
-              ))}
-            </div>
+          {exam && (
+            <FormStep index={2} title="Topics" hint="Select across subjects. Custom topics are mapped to the nearest syllabus concept.">
+              <TopicPicker key={exam.id} examId={exam.id} value={topics} onChange={setTopics} />
+            </FormStep>
           )}
 
-          <div className="flex flex-wrap gap-2 mb-3">
-            {subjects.map((s) => (
-              <button
-                key={s}
-                onClick={() => toggleSubject(s)}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg border text-xs font-medium transition-all",
-                  selectedSubjects.includes(s)
-                    ? "border-[#f43f5e] bg-[#f43f5e]/15 text-white"
-                    : "border-white/10 bg-white/[0.03] text-white/45 hover:border-white/20 hover:text-white/75"
-                )}
-              >
-                {selectedSubjects.includes(s) ? "✓ " : ""}{s}
-              </button>
-            ))}
-            {/* Custom topic option */}
-            <button
-              onClick={() => { setCustomSubject(true); }}
-              className={cn(
-                "px-3 py-1.5 rounded-lg border text-xs font-medium transition-all flex items-center gap-1",
-                customSubject
-                  ? "border-[#f43f5e] bg-[#f43f5e]/15 text-white"
-                  : "border-white/10 bg-white/[0.03] text-white/45 hover:border-white/20 hover:text-white/75"
-              )}
-            >
-              <ChevronDown className="w-3 h-3" /> Add Custom
+          {exam && (
+            <FormStep index={3} title="Paper">
+              <PaperSettings examId={exam.id} difficulty={difficulty} onDifficultyChange={setDifficulty} questionCount={questionCount} onQuestionCountChange={setQuestionCount} />
+              <label className="mt-5 block">
+                <span className="eyebrow mb-2.5 block">Title</span>
+                <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} placeholder={placeholder} className="input-field" />
+              </label>
+            </FormStep>
+          )}
+        </div>
+
+        <aside className="space-y-3 lg:sticky lg:top-6">
+          <div className="card-surface p-5">
+            <p className="section-title">Summary</p>
+            <dl className="space-y-2.5 text-[13px]">
+              {[
+                ["Exam", exam?.name ?? "—"],
+                ["Topics", topics.length ? String(topics.length) : "—"],
+                ["Questions", exam ? String(questionCount) : "—"],
+                ["Difficulty", exam ? difficulty.toLowerCase() : "—"],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-neutral-500">{label}</dt>
+                  <dd className="truncate text-right font-medium capitalize text-neutral-200">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <button type="button" onClick={generate} disabled={!ready || loading} className="btn-primary mt-5 w-full justify-center py-2.5 disabled:cursor-not-allowed disabled:opacity-40">
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
+              {loading ? "Generating…" : "Generate mock"}
+              {!loading && <ArrowRight className="h-4 w-4" />}
             </button>
+            <p className="mt-3 text-[11.5px] leading-relaxed text-neutral-500">Takes 30–60 s. You can review and edit every question before assigning.</p>
           </div>
-
-          {customSubject && (
-            <div className="flex gap-2 items-center">
-              <Input
-                autoFocus
-                placeholder={`e.g. ${selectedExam.sections[0]}`}
-                value={customSubjectInput}
-                onChange={(e) => setCustomSubjectInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && addCustomSubject()}
-                className="input-field max-w-xs"
-              />
-              <button
-                onClick={addCustomSubject}
-                className="btn-primary px-4 py-2 text-sm"
-              >
-                Add
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Step 3 — Config */}
-      {selectedExam && (
-        <div className="grid grid-cols-2 gap-6">
-          <div>
-            <p className="text-xs font-semibold text-white/30 uppercase tracking-widest mb-3">3 · Questions</p>
-            <div className="flex gap-2">
-              {[5, 10, 20, 30].map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setQuestionCount(n)}
-                  className={cn(
-                    "flex-1 py-1.5 rounded-lg border text-sm font-semibold transition-all",
-                    questionCount === n
-                      ? "border-[#f43f5e] bg-[#f43f5e]/15 text-white"
-                      : "border-white/10 bg-white/[0.03] text-white/45 hover:border-white/25 hover:text-white/75"
-                  )}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-white/30 uppercase tracking-widest mb-3">4 · Mock title (optional)</p>
-            <Input
-              placeholder={`${selectedExam.name} — ${selectedSubjects.length > 0 ? selectedSubjects.join(", ") : "Topics"}`}
-              value={mockTitle}
-              onChange={(e) => setMockTitle(e.target.value)}
-              className="input-field"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Generate button */}
-      <button
-        onClick={handleGenerate}
-        disabled={loading || !selectedExam || selectedSubjects.length === 0}
-        className="btn-primary px-6 py-3 disabled:cursor-not-allowed"
-      >
-        {loading ? (
-          <><Loader2 className="w-4 h-4 animate-spin" /> Searching & Generating…</>
-        ) : (
-          <><Globe className="w-4 h-4" /> Generate Mock</>
-        )}
-      </button>
-      {loading && (
-        <p className="text-xs text-white/30">
-          This takes 30–60 seconds — searching 10 years of official papers and generating predictor questions…
-        </p>
-      )}
+          <GenerationProgress stages={STAGES} active={loading} />
+        </aside>
+      </div>
     </div>
   );
 }

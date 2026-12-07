@@ -6,6 +6,7 @@ import { buildCoachSnapshot } from "@/lib/socratic-coach";
 import { retrieveForMock } from "@/lib/rag";
 import { ensurePromptVersion, finishAIRun, startAIRun } from "@/lib/ai-observability";
 import { rateLimit } from "@/lib/rate-limit";
+import { GEMINI_MODEL } from "@/lib/generation";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
 
   const promptKey = "socratic-coach";
   const promptVersion = 2;
-  const run = await startAIRun({ userId, operation: "SOCRATIC_COACH_CHAT", model: "gemini-2.0-flash", promptKey, promptVersion });
+  const run = await startAIRun({ userId, operation: "SOCRATIC_COACH_CHAT", model: GEMINI_MODEL, promptKey, promptVersion });
 
   const needsKnowledge = /\b(explain|what|why|how|concept|formula|difference|derive|mechanism|solve|understand)\b/i.test(message);
   const evidence: Array<{ evidenceId: string; fileName: string; pageNumber: number | null; content: string }> = [];
@@ -97,11 +98,11 @@ ${JSON.stringify(context)}
 KNOWLEDGE EVIDENCE:
 ${evidence.length ? evidence.map((item) => `[${item.evidenceId}] ${item.fileName}${item.pageNumber ? `, page ${item.pageNumber}` : ""}\n${item.content}`).join("\n\n") : "No retrieved evidence. Do not invent document-backed claims."}`;
 
-  await ensurePromptVersion({ key: promptKey, version: promptVersion, content: systemInstruction, model: "gemini-2.0-flash" });
+  await ensurePromptVersion({ key: promptKey, version: promptVersion, content: systemInstruction, model: GEMINI_MODEL });
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
+      model: GEMINI_MODEL,
       contents: [
         ...priorMessages,
         { role: "user", parts: [{ text: message }] },

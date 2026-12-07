@@ -137,9 +137,18 @@ export function FocusLaunchButton({ className, compact = false }: { className?: 
   }, []);
 
   return (
-    <button onClick={openFocusMode} className={cn(compact ? "relative rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-white/60 hover:border-[#fb7185]/35 hover:text-white" : resumable ? "btn-primary animate-pulse-blue" : "btn-primary", className)} aria-label={resumable ? "Resume focus session" : "Open focus timer"}>
+    <button
+      onClick={openFocusMode}
+      className={cn(
+        compact
+          ? "relative flex h-9 w-9 items-center justify-center rounded-[10px] border border-line-strong bg-surface text-neutral-400 transition-colors hover:border-line-hover hover:text-white"
+          : "btn-primary",
+        className,
+      )}
+      aria-label={resumable ? "Resume focus session" : "Open focus timer"}
+    >
       {resumable ? <Play className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />} {!compact && (resumable ? "Resume focus" : "Start focus")}
-      {compact && resumable ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-300" /> : null}
+      {resumable ? <span className={cn("rounded-full bg-brand-ink animate-pulse-dot", compact ? "absolute right-1.5 top-1.5 h-1.5 w-1.5" : "h-1.5 w-1.5")} aria-hidden /> : null}
     </button>
   );
 }
@@ -499,37 +508,170 @@ export function FocusMode() {
   const ss = (totalSeconds % 60).toString().padStart(2, "0");
   const progress = session?.durationMs ? Math.min(100, Math.max(0, (1 - remaining / session.durationMs) * 100)) : 0;
 
+  const closeLabel = active ? "Minimize and resume later" : "Close focus mode";
+  const latestBreak = session?.breaks.at(-1);
+
   return (
-    <div className="fixed inset-0 z-[120] overflow-y-auto bg-[#05070d]/98 text-white backdrop-blur-3xl" role="dialog" aria-modal="true" aria-label="Focus mode">
-      <div className="mx-auto flex min-h-full max-w-5xl flex-col px-5 py-6 sm:px-8">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-3"><VisionWordmark compact markClassName="h-11 w-14" /><div><p className="text-sm font-bold">VISION Focus</p><p className="text-[10px] uppercase tracking-[0.18em] text-white/30">Recoverable focus tracking</p></div></div>
-          <button onClick={() => active ? minimize() : session?.phase === "completed" ? void closeCompleted() : setOpen(false)} className="rounded-xl border border-white/10 p-2.5 text-white/40 hover:border-white/25 hover:text-white" aria-label={active ? "Minimize and resume later" : "Close focus mode"}><X className="h-4 w-4" /></button>
+    <div className="fixed inset-0 z-[120] overflow-y-auto bg-canvas text-white" role="dialog" aria-modal="true" aria-label="Focus mode">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(60%_45%_at_50%_0%,var(--red-soft),transparent_70%)]" aria-hidden />
+      <div className="relative mx-auto flex min-h-full max-w-5xl flex-col px-5 py-5 sm:px-8 sm:py-6">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <VisionWordmark compact markClassName="h-9 w-11" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold tracking-tight">Focus</p>
+              <p className="eyebrow truncate">Recoverable focus tracking</p>
+            </div>
+          </div>
+          <button
+            onClick={() => active ? minimize() : session?.phase === "completed" ? void closeCompleted() : setOpen(false)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-line-strong text-neutral-400 transition-colors hover:border-line-hover hover:text-white"
+            aria-label={closeLabel}
+            title={closeLabel}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </header>
 
         {!session ? (
-          <div className="m-auto w-full max-w-2xl py-12">
-            <div className="text-center"><BrainCircuit className="mx-auto h-10 w-10 text-[#fda4af]" /><h1 className="mt-5 text-3xl font-black">Protect one meaningful block.</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/55">Sessions recover after reload. Pauses, time away, tab changes, and fullscreen exits are recorded. Clean completion earns a bonus; interruptions reduce achievement points—not money.</p></div>
-            <div className="card-surface mt-8 space-y-6 p-6 sm:p-8">
-              <label className="block space-y-2"><span className="text-xs font-semibold text-white/70">What will you finish?</span><input className="input-field" value={goal} maxLength={160} onChange={(event) => setGoal(event.target.value)} /></label>
-              <div><p className="mb-3 text-xs font-semibold text-white/70">Session length</p><div className="grid grid-cols-4 gap-2">{[25, 50, 90, 120].map((value) => <button key={value} onClick={() => setMinutes(value)} className={cn("rounded-xl border px-3 py-3 text-sm font-semibold transition-all", minutes === value ? "border-[#fb7185]/50 bg-[#f43f5e]/15 text-white" : "border-white/10 bg-white/[0.025] text-white/55 hover:border-white/25")}>{value}<span className="ml-1 text-[10px] font-normal opacity-60">min</span></button>)}</div></div>
-              <div className="rounded-xl border border-amber-300/15 bg-amber-300/[0.05] p-4"><div className="flex gap-3"><Coins className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" /><div><p className="text-xs font-semibold text-white/80">Achievement points</p><p className="mt-1 text-[11px] leading-5 text-white/50">Earn about 1.2 points per focused minute and +25 for a clean block. Interruption and non-focus time reduce the session award. Your balance cannot fall below zero.</p></div></div></div>
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"><div className="flex items-center gap-3"><Bell className="h-4 w-4 text-[#fda4af]" /><div><p className="text-xs font-semibold text-white/75">Completion notification</p><p className="mt-0.5 text-[10px] text-white/40">Optional; requires browser permission</p></div></div><input type="checkbox" checked={notifications} onChange={(event) => setNotifications(event.target.checked)} className="h-4 w-4 accent-[#f43f5e]" /></label>
-              <button onClick={start} className="btn-primary w-full py-3 text-sm"><Expand className="h-4 w-4" /> Enter focus mode</button>
+          <div className="m-auto w-full max-w-xl animate-fade-up py-10">
+            <div className="text-center">
+              <span className="dashboard-hero-icon mx-auto h-12 w-12"><BrainCircuit className="h-5 w-5" /></span>
+              <h1 className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">Protect one meaningful block.</h1>
+              <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-neutral-400">
+                Sessions recover after a reload. Pauses, time away, tab changes and fullscreen exits are recorded. A clean block earns a bonus; interruptions reduce achievement points.
+              </p>
+            </div>
+
+            <div className="card-surface mt-8 space-y-6 p-5 sm:p-7">
+              <label className="block space-y-2">
+                <span className="text-xs font-medium text-neutral-300">What will you finish?</span>
+                <input className="input-field" value={goal} maxLength={160} onChange={(event) => setGoal(event.target.value)} />
+              </label>
+
+              <div>
+                <p className="mb-2.5 text-xs font-medium text-neutral-300">Session length</p>
+                <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Session length">
+                  {[25, 50, 90, 120].map((value) => (
+                    <button
+                      key={value}
+                      role="radio"
+                      aria-checked={minutes === value}
+                      data-active={minutes === value}
+                      onClick={() => setMinutes(value)}
+                      className="chip h-12 justify-center rounded-xl text-sm font-semibold tabular-nums"
+                    >
+                      {value}<span className="text-[10px] font-normal text-neutral-500">min</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="card-accent flex gap-3 rounded-xl border border-line bg-surface-2 p-4">
+                <Coins className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
+                <div>
+                  <p className="text-xs font-semibold text-white">Achievement points</p>
+                  <p className="mt-1 text-xs leading-5 text-neutral-400">About 1.2 points per focused minute, plus 25 for a clean block. Interruptions and non-focus time reduce the award. Your balance never drops below zero.</p>
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 p-4 transition-colors hover:border-line-strong">
+                <div className="flex items-center gap-3">
+                  <Bell className="h-4 w-4 shrink-0 text-neutral-400" />
+                  <div>
+                    <p className="text-xs font-semibold text-white">Completion notification</p>
+                    <p className="mt-0.5 text-[11px] text-neutral-500">Optional; requires browser permission</p>
+                  </div>
+                </div>
+                <input type="checkbox" checked={notifications} onChange={(event) => setNotifications(event.target.checked)} className="h-4 w-4 shrink-0 accent-brand" />
+              </label>
+
+              <button onClick={start} className="btn-primary h-11 w-full text-sm"><Expand className="h-4 w-4" /> Enter focus mode</button>
             </div>
           </div>
         ) : session.phase === "completed" ? (
-          <div className="m-auto max-w-xl py-12 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-400/10"><CheckCircle2 className="h-9 w-9 text-emerald-300" /></div><h1 className="mt-6 text-3xl font-black">Block complete.</h1><p className="mt-3 text-sm text-white/60">{session.goal}</p><div className="mx-auto mt-6 grid max-w-lg grid-cols-3 gap-3"><Metric value={`${Math.round(session.durationMs / 60_000)}m`} label="focused" /><Metric value={formatDuration(session.pausedMs + session.awayMs)} label="non-focus" /><Metric value={String(session.interruptions)} label="interruptions" /></div><div className="mt-5 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-5">{settlement ? <><div className="flex items-center justify-center gap-2"><Coins className="h-5 w-5 text-amber-200" /><p className={cn("text-2xl font-black", settlement.transaction.amount >= 0 ? "text-amber-100" : "text-red-200")}>{settlement.transaction.amount >= 0 ? "+" : ""}{settlement.transaction.amount} points</p></div><p className="mt-2 text-xs text-white/55">Balance: {settlement.balance} · Focus {settlement.breakdown.focusPoints} · Clean bonus {settlement.breakdown.cleanBonus} · Adjustment −{settlement.breakdown.interruptionAdjustment}</p></> : <p className="text-sm text-white/60">{settlementPending ? "Settling achievement points…" : "Point settlement is queued and will sync when online."}</p>}</div><div className="mt-8 flex justify-center gap-2"><button onClick={reset} className="btn-ghost"><RotateCcw className="h-4 w-4" /> Another block</button><button onClick={() => void closeCompleted()} className="btn-primary">Return to VISION</button></div></div>
+          <div className="m-auto w-full max-w-xl animate-fade-up py-10 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-line-hover bg-surface-2">
+              <CheckCircle2 className="h-8 w-8 text-white" />
+            </span>
+            <h1 className="mt-6 text-2xl font-semibold tracking-tight sm:text-3xl">Block complete.</h1>
+            <p className="mt-2 text-sm text-neutral-400">{session.goal}</p>
+
+            <div className="mx-auto mt-7 grid max-w-lg grid-cols-3 gap-2 sm:gap-3">
+              <Metric value={`${Math.round(session.durationMs / 60_000)}m`} label="Focused" />
+              <Metric value={formatDuration(session.pausedMs + session.awayMs)} label="Non-focus" />
+              <Metric value={String(session.interruptions)} label="Interruptions" />
+            </div>
+
+            <div className="mx-auto mt-4 max-w-lg rounded-xl border border-brand/40 bg-brand/10 p-5">
+              {settlement ? (
+                <>
+                  <div className="flex items-center justify-center gap-2">
+                    <Coins className="h-5 w-5 text-brand-ink" />
+                    <p className="tabular text-2xl font-semibold text-white">{settlement.transaction.amount >= 0 ? "+" : ""}{settlement.transaction.amount} points</p>
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-neutral-400">
+                    Balance {settlement.balance} · Focus {settlement.breakdown.focusPoints} · Clean bonus {settlement.breakdown.cleanBonus} · Adjustment −{settlement.breakdown.interruptionAdjustment}
+                  </p>
+                </>
+              ) : (
+                <p className="flex items-center justify-center gap-2 text-sm text-neutral-300">
+                  {settlementPending && <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-brand" aria-hidden />}
+                  {settlementPending ? "Settling achievement points…" : "Point settlement is queued and will sync when online."}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-8 flex flex-col-reverse justify-center gap-2 sm:flex-row">
+              <button onClick={reset} className="btn-ghost"><RotateCcw className="h-4 w-4" /> Another block</button>
+              <button onClick={() => void closeCompleted()} className="btn-primary">Return to VISION</button>
+            </div>
+          </div>
         ) : (
-          <div className="m-auto w-full max-w-3xl py-10 text-center">
-            <div className="flex items-center justify-center gap-2 text-xs text-white/45"><ShieldCheck className="h-4 w-4 text-emerald-300" /> Session saved · away and pause time tracked</div>
-            <p className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-[#fda4af]">{session.phase === "paused" ? "Paused — ready to resume" : "Focus in progress"}</p>
-            <div className="mt-3 font-mono text-[clamp(4rem,16vw,9rem)] font-black leading-none tracking-[-0.08em] text-white" aria-live="polite">{mm}:{ss}</div>
-            <p className="mx-auto mt-6 max-w-xl text-lg font-medium text-white/80">{session.goal}</p>
-            <div className="mx-auto mt-8 h-2 max-w-xl overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full bg-gradient-to-r from-[#be123c] to-[#fb7185] transition-[width] duration-500" style={{ width: `${progress}%` }} /></div>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">{session.phase === "running" ? <button onClick={pause} className="btn-ghost px-6 py-3"><Pause className="h-4 w-4" /> Pause</button> : <button onClick={resume} className="btn-primary px-6 py-3"><Play className="h-4 w-4" /> Resume</button>}<button onClick={() => void cancelSession()} className="btn-danger px-6 py-3"><Square className="h-3.5 w-3.5 fill-current" /> End session</button></div>
-            <div className="mx-auto mt-10 grid max-w-xl grid-cols-3 gap-3"><Metric value={String(session.interruptions)} label="interruptions" /><Metric value={formatDuration(nonFocusMs)} label="non-focus" /><Metric value={String(session.pauseCount)} label="pauses" /></div>
-            {session.breaks.length ? <div className="mx-auto mt-4 max-w-xl rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-3 text-left"><p className="text-[10px] font-semibold uppercase tracking-widest text-white/35">Latest activity</p><p className="mt-1 text-xs text-white/60">{session.breaks.at(-1)?.reason} · {formatDuration(session.breaks.at(-1)?.durationMs ?? 0)}</p></div> : null}
+          <div className="m-auto w-full max-w-2xl py-10 text-center">
+            <p className="flex items-center justify-center gap-2 text-xs text-neutral-500">
+              <ShieldCheck className="h-3.5 w-3.5 text-neutral-400" /> Session saved · pause and away time tracked
+            </p>
+
+            <p className={cn("mt-10 inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.2em]", session.phase === "paused" ? "text-brand-ink" : "text-neutral-400")}>
+              <span className={cn("h-1.5 w-1.5 rounded-full", session.phase === "paused" ? "animate-pulse-dot bg-brand" : "bg-white")} aria-hidden />
+              {session.phase === "paused" ? "Paused" : "Focus in progress"}
+            </p>
+            <div
+              className={cn(
+                "mt-4 font-mono text-[clamp(4rem,19vw,9rem)] font-semibold leading-none tracking-[-0.06em] tabular-nums transition-colors",
+                session.phase === "paused" ? "text-neutral-500" : "text-white",
+              )}
+              role="timer"
+              aria-live="off"
+              aria-label={`${mm} minutes ${ss} seconds remaining`}
+            >
+              {mm}:{ss}
+            </div>
+            <p className="mx-auto mt-6 max-w-xl text-base font-medium text-neutral-200 sm:text-lg">{session.goal}</p>
+
+            <div className="progress-track mx-auto mt-8 max-w-xl" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} aria-label="Session progress">
+              <div className="progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+
+            <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row sm:gap-3">
+              {session.phase === "running"
+                ? <button onClick={pause} className="btn-ghost h-11 px-6"><Pause className="h-4 w-4" /> Pause</button>
+                : <button onClick={resume} className="btn-primary h-11 px-6"><Play className="h-4 w-4" /> Resume</button>}
+              <button onClick={() => void cancelSession()} className="btn-danger h-11 px-6"><Square className="h-3.5 w-3.5 fill-current" /> End session</button>
+            </div>
+
+            <div className="mx-auto mt-10 grid max-w-xl grid-cols-3 gap-2 sm:gap-3">
+              <Metric value={String(session.interruptions)} label="Interruptions" />
+              <Metric value={formatDuration(nonFocusMs)} label="Non-focus" />
+              <Metric value={String(session.pauseCount)} label="Pauses" />
+            </div>
+            {latestBreak ? (
+              <div className="mx-auto mt-3 max-w-xl rounded-xl border border-line bg-surface px-4 py-3 text-left">
+                <p className="eyebrow">Latest activity</p>
+                <p className="mt-1 text-xs text-neutral-400">{latestBreak.reason} · {formatDuration(latestBreak.durationMs)}</p>
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -538,5 +680,10 @@ export function FocusMode() {
 }
 
 function Metric({ value, label }: { value: string; label: string }) {
-  return <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3"><p className="text-lg font-bold text-white">{value}</p><p className="mt-1 text-[10px] uppercase tracking-widest text-white/35">{label}</p></div>;
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <p className="tabular truncate text-base font-semibold text-white sm:text-lg">{value}</p>
+      <p className="mt-1 font-mono text-[9.5px] uppercase tracking-[0.12em] text-neutral-500">{label}</p>
+    </div>
+  );
 }

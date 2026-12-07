@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileText, FileKey } from "lucide-react";
+import { FileKey, FileText, Loader2 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { useState } from "react";
 
@@ -67,14 +67,14 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
       const lineHeight = fontSize + 5;
       doc.setFont("helvetica", options?.style ?? "normal");
       doc.setFontSize(fontSize);
-      doc.setTextColor(...(options?.color ?? [32, 38, 46]));
+      doc.setTextColor(...(options?.color ?? [30, 30, 30]));
       const lines = doc.splitTextToSize(cleanPdfText(text), maxWidth) as string[];
       ensureSpace(lines.length * lineHeight + (options?.gap ?? 8));
       doc.text(lines, marginX, y);
       y += lines.length * lineHeight + (options?.gap ?? 8);
     };
 
-    doc.setFillColor(15, 23, 42);
+    doc.setFillColor(10, 10, 10);
     doc.rect(0, 0, pageWidth, 120, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
@@ -82,7 +82,7 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
     doc.text(cleanPdfText(includeAnswers ? `${mockTitle} - Answer Key` : mockTitle), marginX, 48, { maxWidth });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.setTextColor(203, 213, 225);
+    doc.setTextColor(200, 200, 200);
     doc.text(`Exam: ${cleanPdfText(examType)}   Questions: ${sortedQuestions.length}   Duration: ${durationMinutes} min`, marginX, 76, { maxWidth });
     y = 148;
 
@@ -92,10 +92,10 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
       const correctOption = String.fromCharCode(65 + q.correctAnswer);
       ensureSpace(110);
 
-      doc.setDrawColor(226, 232, 240);
+      doc.setDrawColor(225, 225, 225);
       doc.line(marginX, y - 16, pageWidth - marginX, y - 16);
-      writeText(`Question ${i + 1}`, { size: 12, style: "bold", gap: 4, color: [15, 23, 42] });
-      writeText(`Type: ${q.questionType || "OBJECTIVE"} | Difficulty: ${q.difficulty || "MEDIUM"}`, { size: 8, gap: 8, color: [100, 116, 139] });
+      writeText(`Question ${i + 1}`, { size: 12, style: "bold", gap: 4, color: [10, 10, 10] });
+      writeText(`Type: ${q.questionType || "OBJECTIVE"} | Difficulty: ${q.difficulty || "MEDIUM"}`, { size: 8, gap: 8, color: [110, 110, 110] });
       writeText(q.questionText, { size: 10, gap: 10 });
 
       if (q.diagramSvg) {
@@ -104,41 +104,41 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
           const imageWidth = Math.min(maxWidth, diagram.width);
           const imageHeight = Math.min(260, (diagram.height / diagram.width) * imageWidth);
           ensureSpace(imageHeight + 22);
-          doc.setDrawColor(226, 232, 240);
-          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(225, 225, 225);
+          doc.setFillColor(248, 248, 248);
           doc.roundedRect(marginX, y, imageWidth, imageHeight + 12, 8, 8, "FD");
           doc.addImage(diagram.dataUrl, "PNG", marginX + 6, y + 6, imageWidth - 12, imageHeight);
           y += imageHeight + 22;
         } else {
-          writeText("[Diagram could not be embedded in this PDF]", { size: 9, style: "bold", gap: 10, color: [51, 65, 85] });
+          writeText("[Diagram could not be embedded in this PDF]", { size: 9, style: "bold", gap: 10, color: [60, 60, 60] });
         }
       }
 
       options.forEach((opt, j) => {
         const label = String.fromCharCode(65 + j);
         const answerMarker = includeAnswers && j === q.correctAnswer ? "[CORRECT] " : "";
-        writeText(`${answerMarker}${label}. ${opt}`, { size: 9, gap: 5, color: [51, 65, 85] });
+        writeText(`${answerMarker}${label}. ${opt}`, { size: 9, gap: 5, color: [60, 60, 60] });
       });
 
       // Hints temporarily disabled.
       // if (q.hint && !includeAnswers) {
-      //   writeText(`Hint: ${q.hint}`, { size: 9, gap: 8, color: [71, 85, 105] });
+      //   writeText(`Hint: ${q.hint}`, { size: 9, gap: 8, color: [80, 80, 80] });
       // }
 
       if (includeAnswers) {
-        writeText(`Correct Answer: ${correctOption}`, { size: 10, style: "bold", gap: 6, color: [22, 101, 52] });
+        writeText(`Correct Answer: ${correctOption}`, { size: 10, style: "bold", gap: 6, color: [163, 7, 12] });
         writeText(`Explanation: ${q.explanation}`, { size: 9, gap: 6 });
 
         if (q.memoryTip) {
-          writeText(`Memory Tip: ${q.memoryTip}`, { size: 9, gap: 6, color: [71, 85, 105] });
+          writeText(`Memory Tip: ${q.memoryTip}`, { size: 9, gap: 6, color: [80, 80, 80] });
         }
 
         if (q.expectedAnswer) {
-          writeText(`Expected Answer / Rubric: ${q.expectedAnswer}`, { size: 9, gap: 6, color: [71, 85, 105] });
+          writeText(`Expected Answer / Rubric: ${q.expectedAnswer}`, { size: 9, gap: 6, color: [80, 80, 80] });
         }
 
         if (q.source) {
-          writeText(`Source: ${q.source}`, { size: 8, gap: 8, color: [100, 116, 139] });
+          writeText(`Source: ${q.source}`, { size: 8, gap: 8, color: [110, 110, 110] });
         }
       }
     }
@@ -148,7 +148,7 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
       doc.setPage(pageNumber);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(110, 110, 110);
       doc.text(`Page ${pageNumber} of ${pageCount}`, pageWidth - marginX, pageHeight - 24, { align: "right" });
     }
 
@@ -245,45 +245,26 @@ export function ExportButtons({ mockTitle, examType, questions, durationMinutes 
 
   return (
     <div className="flex gap-2">
-      {/* Export Questions Button */}
-      <div className="relative group">
-        <button
-          onClick={exportQuestionsOnly}
-          disabled={exporting !== null}
-          className="p-2.5 rounded-lg bg-white/[0.04] border border-white/10 hover:border-white/20 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {exporting === "questions" ? (
-            <Download className="w-4 h-4 text-white/50" />
-          ) : (
-            <FileText className="w-4 h-4 text-white/50" />
-          )}
-        </button>
-        {/* Tooltip */}
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 bg-gray-900 border border-white/10 rounded-lg text-xs text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-          Export Questions
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-gray-900" />
-        </div>
-      </div>
-
-      {/* Export Answer Key Button */}
-      <div className="relative group">
-        <button
-          onClick={exportAnswerKey}
-          disabled={exporting !== null}
-          className="p-2.5 rounded-lg bg-white/[0.04] border border-white/10 hover:border-white/20 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {exporting === "answers" ? (
-            <Download className="w-4 h-4 text-white/50" />
-          ) : (
-            <FileKey className="w-4 h-4 text-white/50" />
-          )}
-        </button>
-        {/* Tooltip */}
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 bg-gray-900 border border-white/10 rounded-lg text-xs text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-          Export Answer Key
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-gray-900" />
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={exportQuestionsOnly}
+        disabled={exporting !== null}
+        aria-label="Export questions as PDF"
+        data-tooltip="Export questions"
+        className="btn-ghost w-10 !px-0"
+      >
+        {exporting === "questions" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 text-white/70" />}
+      </button>
+      <button
+        type="button"
+        onClick={exportAnswerKey}
+        disabled={exporting !== null}
+        aria-label="Export answer key as PDF"
+        data-tooltip="Export answer key"
+        className="btn-ghost w-10 !px-0"
+      >
+        {exporting === "answers" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileKey className="h-4 w-4 text-white/70" />}
+      </button>
     </div>
   );
 }

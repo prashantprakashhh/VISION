@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Puzzle, X, ChevronRight, Eye, Lightbulb, RefreshCw, Zap, Trophy, Target, Sparkles, Loader2 } from "lucide-react";
+import { Puzzle, X, ChevronRight, Eye, Lightbulb, RefreshCw, Zap, Trophy, Target, Loader2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
 
@@ -69,13 +69,6 @@ function shuffle<T>(arr: T[]): T[] {
   }
   return a;
 }
-
-const CATEGORY_COLORS: Record<string, string> = {
-  Physics: "text-sky-400", Math: "text-violet-400", Biology: "text-emerald-400",
-  Chemistry: "text-orange-400", Logic: "text-pink-400", History: "text-amber-400",
-  "History & Science": "text-amber-400", Astronomy: "text-indigo-400",
-  "History of Science": "text-amber-400",
-};
 
 type GameMode = "riddle" | "challenge";
 
@@ -201,240 +194,203 @@ export function FloatingGames() {
   };
   const restartChallenge = () => setChallenge(freshChallenge(shuffle(challengePool)));
 
-  const riddleColor = CATEGORY_COLORS[currentRiddle.category] ?? "text-white/50";
-  const challengeColor = CATEGORY_COLORS[currentChallenge?.category] ?? "text-white/50";
+  const sourceLabel = loadingAI ? "Generating a fresh set…" : aiLabel === "fresh" ? "AI-generated" : aiLabel === "cached" ? "AI-generated · cached" : "Knowledge games";
+  const scoreMessage = challenge.score === ROUND_SIZE ? "Perfect round." : challenge.score >= 6 ? "Strong recall." : challenge.score >= 4 ? "Solid round." : "Worth another pass.";
 
   if (pathname.startsWith("/student/mock/") || focusActive) return null;
 
   return (
     <>
-      {/* ── Trigger button ─── */}
       <button
         onClick={() => setOpen((o) => !o)}
-        aria-label="Knowledge games"
+        aria-label={open ? "Close knowledge games" : "Open knowledge games"}
+        aria-expanded={open}
         className={cn(
-          "fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-2xl shadow-[0_8px_34px_rgba(244,63,94,0.4)] transition-all duration-300 md:bottom-6 md:right-6",
-          open ? "bg-[#f43f5e] rotate-12 scale-95" : "bg-[#f43f5e]/90 hover:bg-[#f43f5e] hover:-rotate-6 hover:scale-110"
+          "fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-2xl border text-white shadow-[var(--shadow-lg)] transition-all duration-200 md:bottom-6 md:right-6",
+          open ? "border-line-hover bg-surface-3" : "border-brand bg-brand hover:bg-brand-hi active:scale-95",
         )}
       >
-        {open ? <X className="h-5 w-5 text-white" /> : <Puzzle className="h-5 w-5 text-white" />}
+        {open ? <X className="h-5 w-5" /> : <Puzzle className="h-5 w-5" />}
       </button>
 
-      {/* ── Panel ─── */}
       {open && (
         <div
-          className={cn(
-            "fixed bottom-40 right-3 z-50 w-[calc(100vw-1.5rem)] max-w-[350px] rounded-2xl border shadow-[0_24px_80px_rgba(2,6,23,0.75)] overflow-hidden md:bottom-24 md:right-6",
-            "animate-in slide-in-from-bottom-4 fade-in duration-200"
-          )}
-          style={{ background: "#15080b", borderColor: "rgba(244,63,94,0.24)" }}
+          role="dialog"
+          aria-label="Mind break"
+          className="fixed bottom-40 right-3 z-50 flex max-h-[calc(100dvh-12rem)] w-[calc(100vw-1.5rem)] max-w-[360px] animate-scale-in flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[var(--shadow-lg)] md:bottom-24 md:right-6 md:max-h-[calc(100dvh-8rem)]"
         >
-          {/* Header + mode tabs */}
-          <div className="border-b border-white/[0.07] bg-white/[0.03] px-4 pt-3 pb-0">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#f43f5e]/20">
-                  <Zap className="h-3.5 w-3.5 text-[#fda4af]" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Mind Break</p>
-                  <p className="text-[10px] text-white/30">
-                    {loadingAI ? "Generating fresh questions\u2026" : aiLabel === "fresh" ? "AI-generated \u2728" : aiLabel === "cached" ? "AI-generated (cached)" : "Knowledge games"}
-                  </p>
+          <div className="shrink-0 space-y-3 border-b border-line bg-canvas-raised px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-brand/40 bg-brand/10">
+                  <Zap className="h-3.5 w-3.5 text-brand-ink" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white">Mind break</p>
+                  <p className="truncate text-[11px] text-neutral-500">{sourceLabel}</p>
                 </div>
               </div>
               <button
                 onClick={() => { fetchedRef.current = true; sessionStorage.removeItem(CACHE_KEY); fetchGames(true); }}
                 disabled={loadingAI}
-                title="Generate new set"
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-white/35 hover:text-white hover:border-white/20 transition-all disabled:opacity-40"
+                title="Generate a new set"
+                className="btn-ghost h-8 min-h-0 shrink-0 px-2.5 text-[11px]"
               >
-                {loadingAI ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                {loadingAI ? "" : "New set"}
+                {loadingAI ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                New set
               </button>
             </div>
-            {/* Mode tabs */}
-            <div className="flex gap-1">
+            <div className="segmented flex w-full" role="tablist" aria-label="Game mode">
               {(["riddle", "challenge"] as GameMode[]).map((m) => (
                 <button
                   key={m}
+                  role="tab"
+                  aria-selected={mode === m}
+                  data-active={mode === m}
                   onClick={() => setMode(m)}
-                  className={cn(
-                    "flex-1 flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold rounded-t-lg border-b-2 transition-all",
-                    mode === m
-                      ? "border-[#f43f5e] text-white bg-white/[0.04]"
-                      : "border-transparent text-white/30 hover:text-white/60"
-                  )}
+                  className="flex flex-1 items-center justify-center gap-1.5"
                 >
-                  {m === "riddle" ? <Lightbulb className="h-3 w-3" /> : <Target className="h-3 w-3" />}
+                  {m === "riddle" ? <Lightbulb className="h-3.5 w-3.5" /> : <Target className="h-3.5 w-3.5" />}
                   {m === "riddle" ? "Riddles" : "Challenge"}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* ── Riddle mode ── */}
-          {mode === "riddle" && (
-            <div className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className={cn("text-[10px] font-bold uppercase tracking-widest", riddleColor)}>
-                  {currentRiddle.category}
-                </span>
-                <button
-                  onClick={nextRiddle}
-                  className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-white/40 hover:text-white transition-all"
-                >
-                  <RefreshCw className="h-3 w-3" /> Next
-                </button>
-              </div>
-
-              <p className="text-sm font-medium leading-relaxed text-white/90">{currentRiddle.question}</p>
-
-              {currentRiddle.hint && (
-                <button
-                  onClick={() => setHintVisible((v) => !v)}
-                  className="flex items-center gap-1.5 text-[11px] text-white/30 hover:text-white/60 transition-colors"
-                >
-                  <Lightbulb className="h-3 w-3" />
-                  {hintVisible ? "Hide hint" : "Show hint"}
-                </button>
-              )}
-              {hintVisible && currentRiddle.hint && (
-                <div className="rounded-xl border border-amber-500/20 bg-amber-500/8 px-3 py-2 text-[11px] text-amber-300/80">
-                  💡 {currentRiddle.hint}
-                </div>
-              )}
-
-              {!revealed ? (
-                <button
-                  onClick={() => setRevealed(true)}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-medium text-white/50 transition-all hover:border-[#f43f5e]/40 hover:bg-[#f43f5e]/10 hover:text-white"
-                >
-                  <Eye className="h-3.5 w-3.5" /> Reveal Answer
-                </button>
-              ) : (
-                <div className="space-y-2">
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400/70 mb-1">Answer</p>
-                    <p className="text-sm font-semibold text-emerald-300">{currentRiddle.answer}</p>
-                  </div>
-                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-4 py-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-white/30 mb-1.5">Why</p>
-                    <p className="text-xs leading-relaxed text-white/55">{currentRiddle.explanation}</p>
-                  </div>
-                  <button
-                    onClick={nextRiddle}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#f43f5e] py-2.5 text-xs font-semibold text-white hover:bg-[#ff6b78] transition-all"
-                  >
-                    Next Riddle <ChevronRight className="h-3.5 w-3.5" />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {mode === "riddle" && (
+              <div className="space-y-3 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="eyebrow">{currentRiddle.category}</span>
+                  <button onClick={nextRiddle} className="flex items-center gap-1 text-[11px] font-medium text-neutral-500 transition-colors hover:text-white">
+                    Skip <ChevronRight className="h-3 w-3" />
                   </button>
                 </div>
-              )}
-            </div>
-          )}
 
-          {/* ── Challenge mode ── */}
-          {mode === "challenge" && (
-            <div className="p-4 space-y-3">
-              {challenge.done ? (
-                /* Score screen */
-                <div className="text-center py-4 space-y-4">
-                  <Trophy className={cn("w-10 h-10 mx-auto", challenge.score >= 6 ? "text-amber-400" : "text-white/30")} />
-                  <div>
-                    <p className="text-2xl font-black text-white">{challenge.score}<span className="text-white/30 text-lg">/{ROUND_SIZE}</span></p>
-                    <p className="text-xs text-white/40 mt-1">
-                      {challenge.score === ROUND_SIZE ? "Perfect score! 🎉" :
-                       challenge.score >= 6 ? "Great work! 🧠" :
-                       challenge.score >= 4 ? "Decent round 📚" : "Keep studying! 💪"}
-                    </p>
-                  </div>
-                  <div className="flex gap-1 justify-center">
-                    {challenge.deck.map((_, i) => (
-                      <div
-                        key={i}
-                        className={cn("h-1.5 w-1.5 rounded-full", i < challenge.score ? "bg-emerald-400" : "bg-white/10")}
-                      />
-                    ))}
-                  </div>
+                <p className="text-sm font-medium leading-relaxed text-white">{currentRiddle.question}</p>
+
+                {currentRiddle.hint && (
                   <button
-                    onClick={restartChallenge}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#f43f5e] py-2.5 text-xs font-semibold text-white hover:bg-[#ff6b78] transition-all"
+                    onClick={() => setHintVisible((v) => !v)}
+                    aria-expanded={hintVisible}
+                    className="flex items-center gap-1.5 text-[11px] text-neutral-500 transition-colors hover:text-white"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" /> Play Again
+                    <Lightbulb className="h-3 w-3" />
+                    {hintVisible ? "Hide hint" : "Show hint"}
                   </button>
-                </div>
-              ) : (
-                <>
-                  {/* Progress + score */}
-                  <div className="flex items-center justify-between">
-                    <span className={cn("text-[10px] font-bold uppercase tracking-widest", challengeColor)}>
-                      {currentChallenge.category}
-                    </span>
-                    <span className="text-[10px] text-white/30">
-                      Q{challenge.idx + 1}/{ROUND_SIZE} · <span className="text-emerald-400">{challenge.score} ✓</span>
-                    </span>
+                )}
+                {hintVisible && currentRiddle.hint && (
+                  <div className="card-accent rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs leading-5 text-neutral-300">
+                    {currentRiddle.hint}
                   </div>
+                )}
 
-                  <p className="text-sm font-medium leading-relaxed text-white/90">{currentChallenge.question}</p>
-
-                  {/* Options */}
-                  <div className="space-y-1.5">
-                    {currentChallenge.options.map((opt, i) => {
-                      const isSelected = challenge.selected === i;
-                      const isCorrect = i === currentChallenge.correctIndex;
-                      const answered = challenge.selected !== null;
-
-                      let cls = "w-full text-left rounded-xl border px-3 py-2.5 text-xs font-medium transition-all duration-200 ";
-
-                      if (!answered) {
-                        cls += "border-white/10 bg-white/[0.04] text-white/70 hover:border-[#f43f5e]/40 hover:bg-[#f43f5e]/10 hover:text-white cursor-pointer";
-                      } else if (isCorrect) {
-                        cls += "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 cursor-default";
-                      } else if (isSelected) {
-                        cls += "border-red-500/40 bg-red-500/15 text-red-300 cursor-default";
-                      } else {
-                        cls += "border-white/[0.05] bg-white/[0.02] text-white/25 cursor-default";
-                      }
-
-                      return (
-                        <button key={i} className={cls} onClick={() => selectAnswer(i)} disabled={answered}>
-                          <span className="mr-2 text-[10px] opacity-50">{String.fromCharCode(65 + i)}.</span>
-                          {opt}
-                          {answered && isCorrect && <span className="float-right">✓</span>}
-                          {answered && isSelected && !isCorrect && <span className="float-right">✗</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Explanation + next */}
-                  {challenge.selected !== null && (
-                    <div className="space-y-2">
-                      <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2.5">
-                        <p className="text-[10px] text-white/30 font-semibold uppercase tracking-widest mb-1">Why</p>
-                        <p className="text-[11px] leading-relaxed text-white/55">{currentChallenge.explanation}</p>
-                      </div>
-                      <button
-                        onClick={nextChallenge}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#f43f5e] py-2.5 text-xs font-semibold text-white hover:bg-[#ff6b78] transition-all"
-                      >
-                        {challenge.idx + 1 < ROUND_SIZE ? <>Next Question <ChevronRight className="h-3.5 w-3.5" /></> : <>See Score <Trophy className="h-3.5 w-3.5" /></>}
-                      </button>
+                {!revealed ? (
+                  <button onClick={() => setRevealed(true)} className="btn-ghost w-full text-xs">
+                    <Eye className="h-3.5 w-3.5" /> Reveal answer
+                  </button>
+                ) : (
+                  <div className="space-y-2 animate-fade-in">
+                    <div className="rounded-xl border border-line-hover bg-surface-3 px-4 py-3">
+                      <p className="eyebrow mb-1">Answer</p>
+                      <p className="text-sm font-semibold text-white">{currentRiddle.answer}</p>
                     </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+                    <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
+                      <p className="eyebrow mb-1.5">Why</p>
+                      <p className="text-xs leading-relaxed text-neutral-400">{currentRiddle.explanation}</p>
+                    </div>
+                    <button onClick={nextRiddle} className="btn-primary w-full text-xs">
+                      Next riddle <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div className="border-t border-white/[0.05] px-4 py-2 text-center">
-            <p className="text-[10px] text-white/20">VISION · Knowledge breaks, not mindless ones</p>
+            {mode === "challenge" && (
+              <div className="space-y-3 p-4">
+                {challenge.done ? (
+                  <div className="space-y-4 py-4 text-center">
+                    <span className={cn("mx-auto flex h-12 w-12 items-center justify-center rounded-full border", challenge.score >= 6 ? "border-brand/50 bg-brand/10 text-brand-ink" : "border-line-strong bg-surface-2 text-neutral-400")}>
+                      <Trophy className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="tabular text-3xl font-semibold text-white">{challenge.score}<span className="text-lg text-neutral-500">/{ROUND_SIZE}</span></p>
+                      <p className="mt-1 text-xs text-neutral-400">{scoreMessage}</p>
+                    </div>
+                    <div className="flex justify-center gap-1">
+                      {challenge.deck.map((_, i) => (
+                        <span key={i} className={cn("h-1.5 w-1.5 rounded-full", i < challenge.score ? "bg-white" : "bg-surface-3")} />
+                      ))}
+                    </div>
+                    <button onClick={restartChallenge} className="btn-primary w-full text-xs">
+                      <RefreshCw className="h-3.5 w-3.5" /> Play again
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="eyebrow truncate">{currentChallenge.category}</span>
+                      <span className="tabular shrink-0 font-mono text-[11px] text-neutral-500">
+                        {challenge.idx + 1}/{ROUND_SIZE} · <span className="text-white">{challenge.score} correct</span>
+                      </span>
+                    </div>
+                    <div className="progress-track h-1">
+                      <div className="progress-fill" style={{ width: `${(challenge.idx / ROUND_SIZE) * 100}%` }} />
+                    </div>
+
+                    <p className="text-sm font-medium leading-relaxed text-white">{currentChallenge.question}</p>
+
+                    <div className="space-y-1.5">
+                      {currentChallenge.options.map((opt, i) => {
+                        const isSelected = challenge.selected === i;
+                        const isCorrect = i === currentChallenge.correctIndex;
+                        const answered = challenge.selected !== null;
+
+                        return (
+                          <button
+                            key={i}
+                            onClick={() => selectAnswer(i)}
+                            disabled={answered}
+                            className={cn(
+                              "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors",
+                              !answered && "border-line-strong bg-surface-2 text-neutral-200 hover:border-line-hover hover:text-white",
+                              answered && isCorrect && "cursor-default border-neutral-300 bg-surface-3 text-white",
+                              answered && isSelected && !isCorrect && "cursor-default border-brand/60 bg-brand/10 text-brand-ink",
+                              answered && !isSelected && !isCorrect && "cursor-default border-line bg-transparent text-neutral-600",
+                            )}
+                          >
+                            <span className="font-mono text-[10px] text-neutral-500">{String.fromCharCode(65 + i)}</span>
+                            <span className="flex-1">{opt}</span>
+                            {answered && isCorrect && <Check className="h-3.5 w-3.5 shrink-0" aria-label="Correct answer" />}
+                            {answered && isSelected && !isCorrect && <X className="h-3.5 w-3.5 shrink-0" aria-label="Your answer" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {challenge.selected !== null && (
+                      <div className="space-y-2 animate-fade-in">
+                        <div className="rounded-xl border border-line bg-surface-2 px-3 py-2.5">
+                          <p className="eyebrow mb-1">Why</p>
+                          <p className="text-xs leading-relaxed text-neutral-400">{currentChallenge.explanation}</p>
+                        </div>
+                        <button onClick={nextChallenge} className="btn-primary w-full text-xs">
+                          {challenge.idx + 1 < ROUND_SIZE ? <>Next question <ChevronRight className="h-3.5 w-3.5" /></> : <>See score <Trophy className="h-3.5 w-3.5" /></>}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="shrink-0 border-t border-line px-4 py-2 text-center">
+            <p className="text-[10px] text-neutral-600">Short knowledge breaks between study blocks</p>
           </div>
         </div>
       )}
     </>
   );
 }
-
-
-

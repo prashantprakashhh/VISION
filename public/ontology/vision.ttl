@@ -1,0 +1,112 @@
+@prefix vis:     <https://vision.app/ontology#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<https://vision.app/ontology>
+    a owl:Ontology ;
+    dcterms:title "VISION curriculum ontology"@en ;
+    dcterms:description "SKOS-based model of exam and school-board curricula (CBSE, ICSE, ISC Class 1–12), with prerequisite structure, cross-board alignment and PROV provenance for every derived assertion."@en ;
+    owl:versionInfo "2026.2" ;
+    owl:imports <http://www.w3.org/2004/02/skos/core> .
+
+#################################################################
+# Classes
+#################################################################
+
+vis:Concept a owl:Class ;
+    rdfs:subClassOf skos:Concept ;
+    rdfs:label "Learning concept"@en .
+
+vis:Subject a owl:Class ;
+    rdfs:subClassOf vis:Concept ;
+    rdfs:label "Subject"@en ;
+    rdfs:comment "A subject as taught in one exam or one board/class, e.g. CBSE Class 10 Mathematics."@en .
+
+vis:Topic a owl:Class ;
+    rdfs:subClassOf vis:Concept ;
+    rdfs:label "Topic"@en ;
+    rdfs:comment "A syllabus unit; the grain at which questions are generated and mastery is tracked."@en .
+
+vis:ConceptFamily a owl:Class ;
+    rdfs:subClassOf vis:Concept ;
+    rdfs:label "Concept family"@en ;
+    rdfs:comment "A board-independent concept (e.g. quadratic equations) that groups the topics teaching it across classes and boards."@en .
+
+vis:Board a owl:Class ;
+    rdfs:label "School board"@en .
+
+vis:CBSE a vis:Board ; rdfs:label "Central Board of Secondary Education"@en .
+vis:ICSE a vis:Board ; rdfs:label "Indian Certificate of Secondary Education (CISCE), Class 1–10"@en .
+vis:ISC  a vis:Board ; rdfs:label "Indian School Certificate (CISCE), Class 11–12"@en .
+
+#################################################################
+# Object properties
+#################################################################
+
+vis:prerequisiteOf a owl:ObjectProperty, owl:TransitiveProperty ;
+    rdfs:subPropertyOf skos:semanticRelation ;
+    rdfs:domain skos:Concept ;
+    rdfs:range skos:Concept ;
+    rdfs:label "prerequisite of"@en ;
+    rdfs:comment "Mastery of the subject is assumed by the object. The asserted graph is a DAG; transitivity is left to the reasoner."@en .
+
+vis:board a owl:ObjectProperty ;
+    rdfs:domain skos:ConceptScheme ;
+    rdfs:range vis:Board .
+
+#################################################################
+# Datatype properties
+#################################################################
+
+vis:grade a owl:DatatypeProperty ;
+    rdfs:domain skos:ConceptScheme ;
+    rdfs:range xsd:integer ;
+    rdfs:label "class / grade"@en .
+
+vis:confidence a owl:DatatypeProperty ;
+    rdfs:domain rdf:Statement ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Belief in a reified assertion, in (0, 1]."@en .
+
+vis:weight a owl:DatatypeProperty ;
+    rdfs:domain rdf:Statement ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Traversal weight used when expanding retrieval context."@en .
+
+#################################################################
+# Derivation activities (prov:wasGeneratedBy targets)
+#################################################################
+
+vis:Derivation a owl:Class ; rdfs:subClassOf prov:Activity, prov:Plan .
+
+<https://vision.app/ontology#derivation/CATALOG> a vis:Derivation ;
+    rdfs:label "Syllabus catalog"@en ;
+    rdfs:comment "Subject → topic membership taken directly from the published syllabus."@en .
+
+<https://vision.app/ontology#derivation/CURATED> a vis:Derivation ;
+    rdfs:label "Expert curation"@en .
+
+<https://vision.app/ontology#derivation/ONTOLOGY> a vis:Derivation ;
+    rdfs:label "Concept-family ontology"@en ;
+    rdfs:comment "Hand-authored prerequisite DAG between concept families."@en .
+
+<https://vision.app/ontology#derivation/VERTICAL_PROGRESSION> a vis:Derivation ;
+    rdfs:label "Vertical progression rule"@en ;
+    rdfs:comment "Same family, same board track, nearest earlier class within three years. Confidence decays 0.05 per skipped class."@en .
+
+<https://vision.app/ontology#derivation/FAMILY_PREREQUISITE> a vis:Derivation ;
+    rdfs:label "Family prerequisite rule"@en ;
+    rdfs:comment "Projects the family DAG onto topics taught in the same or a recent class of the same track."@en .
+
+<https://vision.app/ontology#derivation/CROSS_BOARD_ALIGNMENT> a vis:Derivation ;
+    rdfs:label "Cross-board alignment rule"@en ;
+    rdfs:comment "CBSE ↔ CISCE topics of the same family and class, ranked by label token Jaccard similarity."@en .
+
+<https://vision.app/ontology#derivation/KEYWORD_CLASSIFIER> a vis:Derivation ;
+    rdfs:label "Family classifier"@en ;
+    rdfs:comment "Subject-constrained lexical classifier assigning each topic to a concept family."@en .

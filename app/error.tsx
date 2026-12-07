@@ -19,7 +19,7 @@ export default function GlobalError({
     <div className="flex min-h-screen items-center justify-center px-6 text-white">
       <div className="card-surface max-w-md p-8 text-center">
         <div className="mb-6 inline-flex rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-          <AlertTriangle className="h-8 w-8 text-[#f87171]" />
+          <AlertTriangle className="h-8 w-8 text-brand-ink" />
         </div>
         <h2 className="text-2xl font-bold text-white mb-2">Something went wrong</h2>
         <p className="text-white/40 mb-8 max-w-sm mx-auto text-sm">

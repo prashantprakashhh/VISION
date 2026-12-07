@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Input } from "@/components/ui/input";
 import { UserPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,7 +21,7 @@ export function EnrollStudentForm() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      toast.success(`${data.enrollment.student.name} enrolled!`);
+      toast.success(`${data.enrollment.student.name} enrolled`);
       setEmail("");
       router.refresh();
     } catch (err) {
@@ -33,27 +32,30 @@ export function EnrollStudentForm() {
   }
 
   return (
-    <div className="card-surface p-4">
-      <p className="text-xs font-semibold text-white/40 uppercase tracking-wide mb-3">Enroll a Student by Email</p>
-      <div className="flex gap-2">
-        <Input
+    <form
+      className="card-surface p-4 sm:p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void enroll();
+      }}
+    >
+      <label htmlFor="enroll-email" className="stat-label">Enrol a student</label>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <input
+          id="enroll-email"
           type="email"
-          placeholder="student@example.com"
+          autoComplete="off"
+          placeholder="student@school.edu"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && enroll()}
-          className="input-field"
+          className="input-field min-w-0 flex-1"
         />
-        <button
-          onClick={enroll}
-          disabled={loading || !email.trim()}
-          className="btn-primary flex items-center gap-1.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
-          Enroll
+        <button type="submit" disabled={loading || !email.trim()} className="btn-primary shrink-0">
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+          Enrol
         </button>
       </div>
-      <p className="text-xs text-white/25 mt-2">Student must have already signed up on VISION</p>
-    </div>
+      <p className="mt-2 text-xs text-white/40">The student must already have a VISION account.</p>
+    </form>
   );
 }

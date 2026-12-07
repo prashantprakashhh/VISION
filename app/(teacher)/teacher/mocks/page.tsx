@@ -1,9 +1,10 @@
 import { auth } from "@/lib/google-auth";
 import { prisma } from "@/lib/prisma";
-import { Badge } from "@/components/ui/badge";
-import { FileText, Globe, PlusCircle } from "lucide-react";
+import { ChevronRight, FileText, Globe, PlusCircle } from "lucide-react";
 import Link from "next/link";
 import { EXAM_CATALOG } from "@/lib/exam-catalog";
+import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/dashboard/EmptyState";
 
 export default async function TeacherMocksPage() {
   const { userId } = await auth();
@@ -17,51 +18,41 @@ export default async function TeacherMocksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">My Mocks</h1>
-          <p className="text-white/50 text-sm mt-1">{mocks.length} mock{mocks.length !== 1 ? "s" : ""} created</p>
+          <p className="section-title !mb-1">Library</p>
+          <h1 className="text-2xl font-bold tracking-tight text-white">My mocks</h1>
+          <p className="mt-1 text-sm text-white/50">{mocks.length} mock{mocks.length !== 1 ? "s" : ""} created</p>
         </div>
-        <Link href="/teacher/create">
-          <button className="btn-primary flex items-center gap-2">
-            <PlusCircle className="w-4 h-4" /> Create New
-          </button>
-        </Link>
+        <Link href="/teacher/create" className="btn-primary"><PlusCircle className="h-4 w-4" /> Create new</Link>
       </div>
 
       {mocks.length === 0 ? (
-        <div className="text-center py-20 rounded-2xl border-2 border-dashed border-white/10 bg-white/[0.02]">
-          <div className="inline-flex p-5 rounded-full bg-white/[0.06] border border-white/10 mb-4">
-            <FileText className="w-10 h-10 text-white/40" />
-          </div>
-          <p className="text-white/70 font-semibold text-base mb-1">No mocks yet</p>
-          <p className="text-white/40 text-sm mb-5">Create your first mock exam</p>
-          <Link href="/teacher/create">
-            <button className="btn-ghost">Create Mock</button>
-          </Link>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="No mocks yet"
+          description="Generate your first paper from official patterns or your own material."
+          action={<Link href="/teacher/create" className="btn-primary">Create mock</Link>}
+        />
       ) : (
-        <div className="space-y-3">
+        <ul className="space-y-2">
           {mocks.map((mock) => (
-            <Link key={mock.id} href={`/teacher/mocks/${mock.id}`} className="group flex items-center justify-between p-5 rounded-2xl border border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04] transition-all">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-white/[0.06] border border-white/10">
-                  {mock.sourceMode === "WEB_SEARCH" ? <Globe className="w-5 h-5 text-white/60" /> : <FileText className="w-5 h-5 text-white/60" />}
+            <li key={mock.id}>
+              <Link href={`/teacher/mocks/${mock.id}`} className="card-interactive group !flex items-center gap-4 p-4 sm:p-5">
+                <span className="icon-box shrink-0">{mock.sourceMode === "WEB_SEARCH" ? <Globe className="h-4 w-4" /> : <FileText className="h-4 w-4" />}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate text-sm font-semibold text-white">{mock.title}</p>
+                    <span className={cn("badge capitalize", mock.status === "PUBLISHED" && "badge-white")}>{mock.status.toLowerCase()}</span>
+                  </div>
+                  <p className="mt-1 truncate text-xs text-white/40">{EXAM_CATALOG[mock.examType]?.name ?? mock.examType} · {mock._count.questions} questions · {mock._count.assignments} assigned</p>
                 </div>
-                <div>
-                  <p className="font-semibold text-white">{mock.title}</p>
-                  <p className="text-xs text-white/40 mt-0.5">{EXAM_CATALOG[mock.examType]?.name ?? mock.examType} · {mock._count.questions} questions · {mock._count.assignments} assigned</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-4">
-                <Badge className={`text-xs font-medium ${mock.status === "PUBLISHED" ? "bg-white/10 text-white border-white/20" : mock.status === "ARCHIVED" ? "bg-white/[0.04] text-white/40 border-white/10" : "bg-white/[0.06] text-white/60 border-white/10"}`}>
-                  {mock.status}
-                </Badge>
-                <p className="text-xs text-white/40">{new Date(mock.createdAt).toLocaleDateString()}</p>
-              </div>
-            </Link>
+                <span className="hidden shrink-0 text-xs text-white/40 tabular sm:block">{new Date(mock.createdAt).toLocaleDateString()}</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/30 transition-colors group-hover:text-brand-ink" />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

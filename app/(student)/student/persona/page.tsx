@@ -1,210 +1,130 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Bot, Plus, Sparkles, Star, Wand2, BookOpen, Zap } from "lucide-react";
+import { use, useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { BookOpenCheck, Plus, Quote, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
-import { PersonaCreator } from "@/components/persona/PersonaCreator";
 import { PersonaCard } from "@/components/persona/PersonaCard";
 import { PersonaChatWindow } from "@/components/persona/PersonaChatWindow";
+import { PersonaCreator } from "@/components/persona/PersonaCreator";
+import { errorMessage, type Persona } from "@/components/persona/types";
 
-export interface Persona {
-  id: string;
-  name: string;
-  type: "FAMOUS" | "CUSTOM";
-  description: string;
-  image_url: string | null;
-  traits: string[];
-  teaching_style: string;
-  famous_field: string | null;
-  created_at: string;
-}
+type View = "tutors" | "create";
 
-type Tab = "my-personas" | "create";
-type SubTab = "famous" | "custom";
+const HIGHLIGHTS = [
+  { icon: BookOpenCheck, title: "Grounded in your course", body: "Answers draw on documents your teachers attached and cite them inline." },
+  { icon: Sparkles, title: "Aware of your gaps", body: "Tutors see your target exam and weakest concepts, and pitch explanations to match." },
+  { icon: Quote, title: "Faithful voices", body: "Historical minds are researched from documented sources. No invented quotes." },
+];
 
-export default function PersonaPage() {
-  const [tab, setTab] = useState<Tab>("my-personas");
-  const [subTab, setSubTab] = useState<SubTab>("famous");
-  const [personas, setPersonas] = useState<Persona[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [chatPersona, setChatPersona] = useState<Persona | null>(null);
+export default function PersonaPage({ searchParams }: { searchParams: Promise<{ tutor?: string }> }) {
+  const { tutor } = use(searchParams);
+  const router = useRouter();
+  const [view, setView] = useState<View>("tutors");
+  const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  const fetchPersonas = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/persona");
-      if (r.ok) setPersonas(await r.json());
-    } catch {
-      toast.error("Failed to load personas");
-    } finally {
-      setLoading(false);
+      const res = await fetch("/api/persona", { cache: "no-store" });
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't load your tutors."));
+      const list: Persona[] = await res.json();
+      setPersonas(list);
+      if (list.length === 0) setView("create");
+    } catch (error) {
+      setPersonas([]);
+      toast.error(error instanceof Error ? error.message : "Couldn't load your tutors.");
     }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const open = (id: string) => router.push(`/student/persona?tutor=${encodeURIComponent(id)}`, { scroll: false });
+  const close = () => {
+    router.push("/student/persona", { scroll: false });
+    void load();
   };
 
-  useEffect(() => { fetchPersonas(); }, []);
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this persona and all chat history?")) return;
-    setDeleting(id);
+  const remove = async (persona: Persona) => {
+    setDeleting(persona.id);
     try {
-      const r = await fetch(`/api/persona/${id}`, { method: "DELETE" });
-      if (r.ok) {
-        setPersonas((prev) => prev.filter((p) => p.id !== id));
-        toast.success("Persona deleted");
-      } else {
-        toast.error("Failed to delete");
-      }
+      const res = await fetch(`/api/persona/${persona.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't delete that tutor."));
+      setPersonas((current) => current?.filter((item) => item.id !== persona.id) ?? null);
+      toast.success(`${persona.name} removed`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete that tutor.");
     } finally {
       setDeleting(null);
     }
   };
 
-  const handlePersonaCreated = (persona: Persona) => {
-    setPersonas((prev) => [persona, ...prev]);
-    setTab("my-personas");
-    toast.success(`${persona.name} is ready to tutor you!`, { duration: 4000 });
+  const created = (persona: Persona) => {
+    setPersonas((current) => [persona, ...(current ?? [])]);
+    setView("tutors");
+    toast.success(`${persona.name} is ready to teach`);
+    open(persona.id);
   };
 
-  const openChat = useCallback((persona: Persona) => {
-    setChatPersona(persona);
-  }, []);
-
-  const handleCloseChat = useCallback(() => {
-    setChatPersona(null);
-  }, []);
-
-  /* ── When a persona is open, render the full chat window ── */
-  if (chatPersona) {
-    return (
-      <PersonaChatWindow
-        persona={chatPersona}
-        onBack={handleCloseChat}
-      />
-    );
-  }
+  const active = tutor ? personas?.find((persona) => persona.id === tutor) : undefined;
+  if (active) return <PersonaChatWindow key={active.id} persona={active} onBack={close} />;
 
   return (
-    <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1">
-              <div className="p-1.5 rounded-lg bg-white/[0.08] border border-white/10">
-                <Bot className="w-5 h-5 text-white/70" />
-              </div>
-              <h1 className="text-2xl font-bold text-white">AI Tutor Personas</h1>
-            </div>
-            <p className="text-white/40 text-sm ml-9">
-              Learn from legendary minds — recreated as your personal AI tutors
-            </p>
-          </div>
-          <button
-            onClick={() => setTab("create")}
-            className="btn-primary text-xs gap-1.5 py-2 px-3.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            New Persona
+    <div className="space-y-8">
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="animate-fade-up">
+          <p className="eyebrow eyebrow-red mb-2">AI tutors</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-white">Learn with a mind you admire</h1>
+          <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-neutral-400">
+            Recreate a documented historical mind or design your own tutor. Each one teaches in its own voice, is aware of your syllabus, and keeps your conversations.
+          </p>
+        </div>
+        <div className="segmented shrink-0" role="tablist">
+          <button type="button" role="tab" aria-selected={view === "tutors"} data-active={view === "tutors"} onClick={() => setView("tutors")}>
+            Your tutors{personas && personas.length > 0 ? <span className="ml-1.5 tabular text-neutral-500">{personas.length}</span> : null}
+          </button>
+          <button type="button" role="tab" aria-selected={view === "create"} data-active={view === "create"} onClick={() => setView("create")}>
+            <Plus className="mr-1 inline h-3.5 w-3.5" />Create
           </button>
         </div>
+      </header>
 
-        {/* Feature Highlights */}
-        {tab === "my-personas" && personas.length === 0 && !loading && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 stagger-children">
-            {[
-              { icon: Star, title: "Famous Personalities", desc: "Learn from Einstein, Feynman, Socrates, Newton — deeply researched AI recreations" },
-              { icon: Wand2, title: "Custom Characters", desc: "Describe your ideal tutor in 5-10 lines and we'll bring them to life" },
-              { icon: Zap, title: "AI Portrait", desc: "Each persona gets a unique AI-generated portrait avatar" },
-            ].map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="card-surface p-4 animate-fade-up">
-                <div className="icon-box w-fit mb-3">
-                  <Icon className="h-4 w-4 text-[#fda4af]" />
+      {view === "create" ? (
+        <div className="space-y-6">
+          {personas?.length === 0 && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {HIGHLIGHTS.map(({ icon: Icon, title, body }, index) => (
+                <div key={title} className="card-surface animate-fade-up p-4" style={{ animationDelay: `${index * 70}ms` }}>
+                  <span className="icon-box mb-3 w-fit"><Icon className="h-4 w-4 text-brand-ink" /></span>
+                  <p className="text-[13px] font-semibold text-white">{title}</p>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-500">{body}</p>
                 </div>
-                <p className="text-sm font-semibold text-white mb-1">{title}</p>
-                <p className="text-xs leading-relaxed" style={{ color: "rgba(200,208,240,0.38)" }}>{desc}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Tabs */}
-        <div className="flex w-fit gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
-          {(["my-personas", "create"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={cn(
-                "px-4 py-1.5 rounded-lg text-sm font-medium transition-all duration-200",
-                tab === t ? "text-white" : "text-white/35 hover:text-white/65"
-              )}
-              style={tab === t ? {
-                background: "linear-gradient(135deg, #f43f5e, #be123c)",
-                boxShadow: "0 2px 12px rgba(79,126,248,0.35)",
-              } : undefined}
-            >
-              {t === "my-personas" ? (
-                <span className="flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  My Personas{personas.length > 0 && <span className="ml-1 text-xs opacity-70">({personas.length})</span>}
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Create New
-                </span>
-              )}
-            </button>
+              ))}
+            </div>
+          )}
+          <PersonaCreator onCreated={created} />
+        </div>
+      ) : personas === null ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton h-64 rounded-2xl" />)}
+        </div>
+      ) : personas.length === 0 ? (
+        <div className="card-surface flex flex-col items-center px-6 py-16 text-center">
+          <p className="text-[15px] font-semibold text-white">No tutors yet</p>
+          <p className="mt-1 text-[13px] text-neutral-500">Create your first tutor to start learning.</p>
+          <button type="button" onClick={() => setView("create")} className="btn-primary mt-5 gap-1.5 text-sm"><Plus className="h-4 w-4" />Create a tutor</button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {personas.map((persona, index) => (
+            <div key={persona.id} className="animate-fade-up" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+              <PersonaCard persona={persona} onOpen={() => open(persona.id)} onDelete={() => remove(persona)} deleting={deleting === persona.id} />
+            </div>
           ))}
         </div>
-
-        {/* Content */}
-        {tab === "my-personas" ? (
-          <div>
-            {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="card-surface p-5 animate-pulse">
-                    <div className="w-16 h-16 rounded-full bg-white/[0.06] mb-4" />
-                    <div className="h-4 bg-white/[0.06] rounded mb-2 w-2/3" />
-                    <div className="h-3 bg-white/[0.04] rounded w-1/2" />
-                  </div>
-                ))}
-              </div>
-            ) : personas.length === 0 ? (
-              <div className="text-center py-20 rounded-2xl border border-dashed border-white/10 bg-white/[0.01]">
-                <div className="inline-flex p-5 rounded-full bg-white/[0.04] border border-white/[0.08] mb-4">
-                  <Bot className="w-10 h-10 text-white/20" />
-                </div>
-                <p className="text-white/50 font-semibold mb-1">No personas yet</p>
-                <p className="text-white/30 text-sm mb-5">Create your first AI tutor persona</p>
-                <button onClick={() => setTab("create")} className="btn-primary text-sm gap-1.5">
-                  <Plus className="w-4 h-4" />
-                  Create Persona
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {personas.map((p) => (
-                  <PersonaCard
-                    key={p.id}
-                    persona={p}
-                    onChat={() => openChat(p)}
-                    onDelete={() => handleDelete(p.id)}
-                    deleting={deleting === p.id}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <PersonaCreator
-            subTab={subTab}
-            onSubTabChange={setSubTab}
-            onCreated={handlePersonaCreated}
-          />
-        )}
+      )}
     </div>
   );
 }
-

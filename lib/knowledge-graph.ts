@@ -3,8 +3,15 @@ import { prisma } from "@/lib/prisma";
 const RELATION_RETRIEVAL_WEIGHT: Record<string, number> = {
   PREREQUISITE_OF: 1,
   HAS_TOPIC: 0.9,
+  ALIGNS_WITH: 0.8,
   RELATED_TO: 0.72,
 };
+
+/**
+ * Hub relations are excluded from traversal: a concept family links every class that teaches it,
+ * so walking through it would flood retrieval with off-grade material.
+ */
+const NON_TRAVERSABLE_RELATIONS = ["BROAD_MATCH"];
 
 export interface ExpandedConcept {
   conceptId: string;
@@ -32,6 +39,7 @@ export async function expandConceptsForRetrieval(
     const edges = await prisma.conceptEdge.findMany({
       where: {
         reviewStatus: "APPROVED",
+        relation: { notIn: NON_TRAVERSABLE_RELATIONS },
         confidence: { gte: minConfidence },
         OR: [{ fromId: { in: frontierIds } }, { toId: { in: frontierIds } }],
       },
@@ -65,6 +73,7 @@ export async function getConceptNeighborhood(conceptIds: string[], maxDepth = 2)
     const found = await prisma.conceptEdge.findMany({
       where: {
         reviewStatus: "APPROVED",
+        relation: { notIn: NON_TRAVERSABLE_RELATIONS },
         OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
       },
       take: 500,

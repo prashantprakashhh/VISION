@@ -5,9 +5,10 @@ import { sanitizeEvidenceText } from "@/lib/semantic-layer";
 import { finishAIRun, startAIRun } from "@/lib/ai-observability";
 import { createHmac } from "crypto";
 import { rateLimit } from "@/lib/rate-limit";
+import { BACKEND_URL } from "@/lib/backend-proxy";
+import { GEMINI_MODEL } from "@/lib/generation";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const BACKEND = process.env.BACKEND_URL ?? "http://localhost:8000";
 
 export async function POST(
   req: NextRequest,
@@ -26,7 +27,7 @@ export async function POST(
   const token = await getToken();
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const roomResponse = await fetch(`${BACKEND}/api/study-rooms/${roomId}`, {
+  const roomResponse = await fetch(`${BACKEND_URL}/api/study-rooms/${roomId}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
@@ -37,7 +38,7 @@ export async function POST(
   const roomContext = (room.messages ?? []).slice(-20).map((message: { user_name?: string; content?: string }) =>
     `${message.user_name ?? "Member"}: ${sanitizeEvidenceText(String(message.content ?? ""))}`
   ).join("\n");
-  const run = await startAIRun({ userId, operation: "STUDY_ROOM_ASK", model: "gemini-3.5-flash" });
+  const run = await startAIRun({ userId, operation: "STUDY_ROOM_ASK", model: GEMINI_MODEL });
 
   try {
     const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
@@ -59,7 +60,7 @@ Provide a clear, educational, and concise answer (150-250 words max). Use bullet
 Focus on being genuinely helpful for exam preparation. End with a brief insight or tip.`;
 
     const result = await model.generateContent({
-      model: "gemini-3.5-flash",
+      model: GEMINI_MODEL,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
     });
 
@@ -67,7 +68,7 @@ Focus on being genuinely helpful for exam preparation. End with a brief insight 
     const signingKey = process.env.AI_MESSAGE_SIGNING_KEY ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
     if (!signingKey) throw new Error("Server signing key is not configured");
     const signature = createHmac("sha256", signingKey).update(`${roomId}:${userId}:${answer}`).digest("hex");
-    const messageResponse = await fetch(`${BACKEND}/api/study-rooms/${roomId}/ai-message`, {
+    const messageResponse = await fetch(`${BACKEND_URL}/api/study-rooms/${roomId}/ai-message`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-VISION-Signature": signature },
       body: JSON.stringify({ content: answer, query: String(question).slice(0, 1000), requester_id: userId }),

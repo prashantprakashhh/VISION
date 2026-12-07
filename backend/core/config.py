@@ -26,8 +26,8 @@ class Settings(BaseSettings):
 
     # AI
     GEMINI_API_KEY: str
+    GEMINI_MODEL: str = "gemini-4-hydrogen"
     GEMINI_IMAGE_MODEL: str = "gemini-3.1-flash-image"
-    ANTHROPIC_API_KEY: str = ""
     STABILITY_API_KEY: str = ""  # Optional persona-image fallback
 
     # Cloudinary
@@ -35,8 +35,6 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str
     CLOUDINARY_API_SECRET: str
 
-    # Redis (optional — for rate limiting & celery)
-    REDIS_URL: str = "redis://localhost:6379"
 
     # Sentry (optional)
     SENTRY_DSN: str = ""

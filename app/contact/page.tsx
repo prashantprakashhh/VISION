@@ -1,25 +1,16 @@
 import Link from "next/link";
-import { Building2, Clock, Mail, MessageSquare } from "lucide-react";
+import { Building2, Clock, Mail } from "lucide-react";
 import { MarketingNav } from "@/components/layout/MarketingNav";
+import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { ContactForm } from "@/components/contact/ContactForm";
 
+export const metadata = { title: "Contact" };
+
 const FAQS = [
-  {
-    q: "How do I create an account?",
-    a: "Use Get Started, sign up with your email, and choose your role during onboarding.",
-  },
-  {
-    q: "Which exams do you support?",
-    a: "VISION supports major competitive exams including JEE, NEET, GATE, CAT, GRE, GMAT, SAT, UPSC, USMLE, IELTS, TOEFL, and more.",
-  },
-  {
-    q: "Can I try VISION for free?",
-    a: "Yes. The free plan includes practice capacity and basic analytics so you can evaluate the workflow first.",
-  },
-  {
-    q: "Do you support institutions?",
-    a: "Yes. Institutions can use teacher workflows, admin monitoring, custom setup, and enterprise support.",
-  },
+  { q: "How do I create an account?", a: "Choose Get started, sign in with Google, then pick your role and your board, class or target exam during onboarding." },
+  { q: "Which exams do you support?", a: "CBSE Class 1–12, ICSE Class 1–10 and ISC Class 11–12, plus JEE, NEET, GATE, CAT, UPSC, GRE, GMAT, SAT, IELTS, TOEFL and USMLE." },
+  { q: "Is VISION free?", a: "Yes, during early access. No payment details are collected." },
+  { q: "Do you work with schools?", a: "Yes. Institution pilots include teacher and admin workflows, syllabus alignment and a privacy review." },
 ];
 
 const CONTACT_CARDS = [
@@ -39,7 +30,7 @@ const CONTACT_CARDS = [
   },
   {
     icon: Clock,
-    title: "Response Time",
+    title: "Response time",
     body: "We usually respond within one business day.",
     action: "Send a message",
     href: "#contact-form",
@@ -48,65 +39,58 @@ const CONTACT_CARDS = [
 
 export default function ContactPage() {
   return (
-    <div className="min-h-screen overflow-x-hidden text-white">
-      <MarketingNav currentPage="contact" />
+    <div className="min-h-screen overflow-x-hidden">
+      <MarketingNav />
 
       <main>
-        <section className="mx-auto max-w-6xl px-5 py-20 text-center sm:px-8 sm:py-24">
-          <p className="section-title">Contact</p>
-          <h1 className="mx-auto max-w-4xl text-4xl font-black leading-tight tracking-normal sm:text-6xl">
-            Talk to us about students, mocks, or institutions.
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-white/55 sm:text-lg">
-            Send a message for product questions, support, partnerships, or enterprise setup. We keep responses practical and direct.
+        <section className="mx-auto max-w-4xl px-5 py-20 text-center sm:px-8 sm:py-24">
+          <p className="section-title text-center animate-fade-up">Contact</p>
+          <h1 className="hero-title animate-fade-up text-white [animation-delay:60ms]">Let&apos;s talk.</h1>
+          <p className="mx-auto mt-6 max-w-xl animate-fade-up text-[17px] leading-8 text-neutral-400 [animation-delay:120ms]">
+            Product questions, support, school pilots or partnerships. We reply with something useful, usually within a day.
           </p>
         </section>
 
-        <section className="mx-auto grid max-w-6xl gap-6 px-5 pb-20 sm:px-8 lg:grid-cols-[1.1fr_0.9fr]">
-          <div id="contact-form" className="card-surface p-6 sm:p-8">
-            <div className="mb-7 flex items-center gap-3">
-              <div className="icon-box">
-                <MessageSquare className="h-5 w-5 text-[#fb7185]" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-white">Send a Message</h2>
-                <p className="mt-1 text-sm text-white/45">Send a product, support, privacy, or partnership question.</p>
-              </div>
-            </div>
-
-            <ContactForm />
+        <section className="mx-auto grid max-w-6xl gap-4 px-5 pb-20 sm:px-8 lg:grid-cols-[1.2fr_0.8fr]">
+          <div id="contact-form" className="card-surface scroll-mt-24 p-6 sm:p-8" data-reveal>
+            <h2 className="text-xl font-semibold text-white">Send a message</h2>
+            <p className="mt-1 text-sm text-neutral-400">All fields are required.</p>
+            <div className="mt-7"><ContactForm /></div>
           </div>
 
           <div className="grid gap-4">
-            {CONTACT_CARDS.map(({ icon: Icon, title, body, action, href }) => (
-              <Link key={title} href={href} className="card-interactive p-6">
-                <div className="icon-box mb-5">
-                  <Icon className="h-5 w-5 text-[#fb7185]" />
+            {CONTACT_CARDS.map(({ icon: Icon, title, body, action, href }, i) => (
+              <Link key={title} href={href} className="card-interactive group p-6" data-reveal style={{ "--reveal-delay": `${i * 70}ms` } as React.CSSProperties}>
+                <div className="flex items-start gap-4">
+                  <div className="icon-box"><Icon className="h-5 w-5" /></div>
+                  <div>
+                    <h3 className="text-base font-semibold text-white">{title}</h3>
+                    <p className="mt-1 text-sm leading-6 text-neutral-400">{body}</p>
+                    <p className="mt-3 text-sm font-medium text-brand-ink">{action}</p>
+                  </div>
                 </div>
-                <h3 className="text-lg font-semibold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-7 text-white/52">{body}</p>
-                <p className="mt-4 text-sm font-semibold text-[#fda4af]">{action}</p>
               </Link>
             ))}
           </div>
         </section>
 
-        <section className="mx-auto max-w-5xl px-5 pb-24 sm:px-8">
-          <p className="section-title text-center">FAQ</p>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <section className="mx-auto max-w-3xl px-5 pb-24 sm:px-8">
+          <p className="section-title">Frequently asked</p>
+          <div className="divide-y divide-line border-y border-line">
             {FAQS.map((faq) => (
-              <div key={faq.q} className="card-surface p-6">
-                <h3 className="text-base font-semibold text-white">{faq.q}</h3>
-                <p className="mt-2 text-sm leading-7 text-white/52">{faq.a}</p>
-              </div>
+              <details key={faq.q} className="group py-5" data-reveal>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium text-white">
+                  {faq.q}
+                  <span className="text-xl leading-none text-neutral-500 transition-transform duration-300 group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-sm leading-7 text-neutral-400">{faq.a}</p>
+              </details>
             ))}
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/10 px-5 py-8 text-center text-sm text-white/30 sm:px-8">
-        © {new Date().getFullYear()} VISION. All rights reserved.
-      </footer>
+      <MarketingFooter />
     </div>
   );
 }

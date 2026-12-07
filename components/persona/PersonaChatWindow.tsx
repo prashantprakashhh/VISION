@@ -1,576 +1,424 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowUp, Check, Copy, Loader2, Menu, MessageSquarePlus, RotateCcw, Square, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { Markdown } from "@/components/ui/Markdown";
+import { PersonaAvatar } from "@/components/persona/PersonaAvatar";
 import {
-  ArrowLeft, Send, Loader2, User, BookOpen, Lightbulb,
-  Plus, MessageSquare, Clock, Trash2, RotateCcw, Star, Square,
-  Menu, X,
-} from "lucide-react";
+  errorMessage,
+  timeAgo,
+  type ChatStreamEvent,
+  type Persona,
+  type PersonaMessage,
+  type PersonaSession,
+  type PersonaSessionSummary,
+} from "@/components/persona/types";
 import { cn } from "@/lib/utils";
-import type { Persona } from "@/app/(student)/student/persona/page";
-import Image from "next/image";
-import {
-  upsertSession, getAllSessions, removeSession,
-  type StoredChatSession,
-} from "@/lib/chat-history";
 
-/* ── Types ──────────────────────────────────────────────────────────────── */
+const MAX_MESSAGE = 2000;
 
-interface Message {
-  role: "user" | "assistant";
-  content: string;
-  timestamp?: string;
+function starters(persona: Persona): string[] {
+  const subject = persona.famous_field ?? "this subject";
+  return [
+    `What's the one idea in ${subject} you wish every student understood?`,
+    "Explain a concept I'm stuck on, step by step",
+    "Quiz me with three quick questions",
+    "Where do students usually go wrong in exams?",
+  ];
 }
 
-interface BackendSession {
-  id: string;
-  persona_id: string;
-  persona_name: string;
-  persona_image: string | null;
-  topic: string | null;
-  messages: Message[];
-  created_at: string;
-  updated_at: string;
+/** Read an NDJSON response, invoking `onEvent` per line. */
+async function readStream(res: Response, onEvent: (event: ChatStreamEvent) => void) {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let newline = buffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) onEvent(JSON.parse(line) as ChatStreamEvent);
+      newline = buffer.indexOf("\n");
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) onEvent(JSON.parse(buffer) as ChatStreamEvent);
 }
 
-const TOPIC_SUGGESTIONS = [
-  "Explain a complex concept simply",
-  "Help me understand why this matters",
-  "Quiz me on the fundamentals",
-  "Share your biggest insight",
-  "What's your approach to problem-solving?",
-];
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60_000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}
-
-/* ── Props ──────────────────────────────────────────────────────────────── */
-
-interface Props {
-  persona: Persona;
-  onBack: () => void;
-  initialSession?: StoredChatSession;
-  onHistoryUpdate?: () => void;
-}
-
-/* ── Component ──────────────────────────────────────────────────────────── */
-
-export function PersonaChatWindow({ persona, onBack, initialSession, onHistoryUpdate }: Props) {
-  const isSvg = persona.image_url?.includes("dicebear") || persona.image_url?.endsWith(".svg");
-
-  /* ── Chat state ── */
-  const [session, setSession] = useState<BackendSession | null>(() =>
-    initialSession ? {
-      id: initialSession.sessionId,
-      persona_id: initialSession.personaId,
-      persona_name: initialSession.personaName,
-      persona_image: initialSession.personaImage,
-      topic: initialSession.topic,
-      messages: initialSession.messages,
-      created_at: initialSession.createdAt,
-      updated_at: initialSession.updatedAt,
-    } : null
-  );
-  const [topicSet, setTopicSet] = useState(!!initialSession);
-  const [topic, setTopic] = useState(initialSession?.topic ?? "");
+export function PersonaChatWindow({ persona, onBack }: { persona: Persona; onBack: () => void }) {
+  const [sessions, setSessions] = useState<PersonaSessionSummary[] | null>(null);
+  const [session, setSession] = useState<PersonaSession | null>(null);
+  const [loadingSession, setLoadingSession] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [topic, setTopic] = useState("");
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
-  const [initializing, setInitializing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [streamText, setStreamText] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; text: string } | null>(null);
+  const [drawer, setDrawer] = useState(false);
 
-  /* ── Sidebar history state ── */
-  const [storedSessions, setStoredSessions] = useState<StoredChatSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(
-    initialSession?.sessionId ?? null
-  );
-  const [hoveredSid, setHoveredSid] = useState<string | null>(null);
-  const [showSidebar, setShowSidebar] = useState(false);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const lastMsgRef = useRef<string>("");
+  const busy = pending !== null;
 
-  /* ── Load this persona's sessions from localStorage ── */
-  const reloadSessions = useCallback(() => {
-    setStoredSessions(getAllSessions().filter((s) => s.personaId === persona.id));
+  const loadSessions = useCallback(async () => {
+    const res = await fetch(`/api/persona/${persona.id}/session`, { cache: "no-store" });
+    setSessions(res.ok ? await res.json() : []);
   }, [persona.id]);
 
-  useEffect(() => { reloadSessions(); }, [reloadSessions]);
-
-  /* ── Auto-scroll ── */
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [session?.messages]);
+    void loadSessions();
+    return () => abortRef.current?.abort();
+  }, [loadSessions]);
 
-  /* ── Persist to localStorage ── */
-  const persist = useCallback((s: BackendSession) => {
-    upsertSession({
-      sessionId: s.id,
-      personaId: persona.id,
-      personaName: persona.name,
-      personaImage: persona.image_url,
-      personaField: persona.famous_field,
-      topic: s.topic,
-      messages: s.messages.map((m) => ({ role: m.role, content: m.content })),
-      createdAt: s.created_at,
-      updatedAt: s.updated_at ?? new Date().toISOString(),
-    });
-    reloadSessions();
-    onHistoryUpdate?.();
-  }, [persona, onHistoryUpdate, reloadSessions]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [session?.messages.length, pending, streamText, failure]);
 
-  /* ── Start new session ── */
-  const startSession = async (t?: string) => {
-    setInitializing(true);
-    setError(null);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  const resizeInput = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  };
+
+  const openSession = async (id: string) => {
+    if (busy || id === session?.id) return setDrawer(false);
+    setLoadingSession(true);
+    setFailure(null);
+    setDrawer(false);
+    try {
+      const res = await fetch(`/api/persona/${persona.id}/session/${id}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't open that conversation."));
+      stickRef.current = true;
+      setSession(await res.json());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't open that conversation.");
+    } finally {
+      setLoadingSession(false);
+    }
+  };
+
+  const newConversation = () => {
+    if (busy) return;
+    setSession(null);
+    setTopic("");
+    setFailure(null);
+    setDrawer(false);
+  };
+
+  const deleteSession = async (id: string) => {
+    const res = await fetch(`/api/persona/${persona.id}/session/${id}`, { method: "DELETE" });
+    if (!res.ok) return toast.error(await errorMessage(res, "Couldn't delete that conversation."));
+    setSessions((current) => current?.filter((item) => item.id !== id) ?? null);
+    if (session?.id === id) newConversation();
+  };
+
+  const createSession = async (sessionTopic?: string): Promise<PersonaSession | null> => {
+    setStarting(true);
     try {
       const res = await fetch(`/api/persona/${persona.id}/session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: t || topic || undefined }),
+        body: JSON.stringify({ topic: sessionTopic?.trim() || undefined }),
       });
-      if (res.ok) {
-        const s: BackendSession = await res.json();
-        setSession(s);
-        setTopicSet(true);
-        setActiveSessionId(s.id);
-        persist(s);
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setError(err.detail || err.error || "Failed to start session");
-      }
-    } catch {
-      setError("Failed to start session");
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't start a conversation."));
+      const created: PersonaSession = await res.json();
+      stickRef.current = true;
+      setSession(created);
+      void loadSessions();
+      return created;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't start a conversation.");
+      return null;
     } finally {
-      setInitializing(false);
-      setTimeout(() => inputRef.current?.focus(), 100);
+      setStarting(false);
     }
   };
 
-  /* ── Send message ── */
-  const handleSend = async () => {
-    const msg = input.trim();
-    if (!msg || sending || !session) return;
-    lastMsgRef.current = msg;
-    const optimistic: Message = { role: "user", content: msg };
-    setSession((prev) => prev ? { ...prev, messages: [...prev.messages, optimistic] } : prev);
-    setInput("");
-    setSending(true);
+  const send = async (text: string, target: PersonaSession | null = session) => {
+    const message = text.trim().slice(0, MAX_MESSAGE);
+    if (!message || busy || !target) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    stickRef.current = true;
+    setFailure(null);
+    setPending(message);
+    setStreamText("");
+    setInput("");
+    requestAnimationFrame(() => resizeInput(inputRef.current));
+
+    let completed = false;
     try {
       const res = await fetch(`/api/persona/${persona.id}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: session.id, message: msg }),
+        body: JSON.stringify({ session_id: target.id, message }),
         signal: controller.signal,
       });
-      if (res.ok) {
-        const updated: BackendSession = await res.json();
-        setSession(updated);
-        persist(updated);
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setSession((prev) => prev ? {
-          ...prev,
-          messages: [...prev.messages, { role: "assistant", content: err.detail || err.error || "I couldn't respond just now. Please try again." }],
-        } : prev);
-      }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") {
-        // Request was cancelled — revert optimistic message and restore input
-        setSession((prev) => prev ? {
-          ...prev,
-          messages: prev.messages.filter((m) => m !== optimistic),
-        } : prev);
-        setInput(lastMsgRef.current);
-      } else {
-        setSession((prev) => prev ? {
-          ...prev,
-          messages: [...prev.messages, { role: "assistant", content: "I couldn't respond just now. Please try again." }],
-        } : prev);
-      }
+      if (!res.ok || !res.body) throw new Error(await errorMessage(res, "The tutor couldn't respond."));
+      await readStream(res, (event) => {
+        if (event.type === "delta") setStreamText((current) => (current ?? "") + event.text);
+        else if (event.type === "done") {
+          completed = true;
+          setSession(event.session);
+        } else throw new Error(event.message);
+      });
+      if (!completed) throw new Error("The connection dropped before the reply finished.");
+      void loadSessions();
+    } catch (error) {
+      if (controller.signal.aborted) setInput(message);
+      else setFailure({ message: error instanceof Error ? error.message : "The tutor couldn't respond.", text: message });
     } finally {
       abortRef.current = null;
-      setSending(false);
-      setTimeout(() => inputRef.current?.focus(), 100);
+      setPending(null);
+      setStreamText(null);
+      requestAnimationFrame(() => {
+        resizeInput(inputRef.current);
+        inputRef.current?.focus();
+      });
     }
   };
 
-  /* ── Cancel in-flight request ── */
-  const handleCancel = () => {
-    abortRef.current?.abort();
+  const startWith = async (text?: string) => {
+    const created = await createSession(topic);
+    if (created && text) await send(text, created);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-  };
+  const messages: PersonaMessage[] = session?.messages ?? [];
 
-  /* ── Load a stored session ── */
-  const loadStoredSession = (stored: StoredChatSession) => {
-    setSession({
-      id: stored.sessionId,
-      persona_id: stored.personaId,
-      persona_name: stored.personaName,
-      persona_image: stored.personaImage,
-      topic: stored.topic,
-      messages: stored.messages,
-      created_at: stored.createdAt,
-      updated_at: stored.updatedAt,
-    });
-    setTopic(stored.topic ?? "");
-    setTopicSet(true);
-    setActiveSessionId(stored.sessionId);
-    setError(null);
-    setShowSidebar(false);
-  };
-
-  /* ── New chat ── */
-  const newChat = () => {
-    setSession(null);
-    setTopicSet(false);
-    setTopic("");
-    setActiveSessionId(null);
-    setError(null);
-    setShowSidebar(false);
-  };
-
-  /* ── Delete stored session ── */
-  const deleteStored = (e: React.MouseEvent, sid: string) => {
-    e.stopPropagation();
-    removeSession(sid);
-    if (activeSessionId === sid) newChat();
-    reloadSessions();
-  };
-
-  /* ─────────────────────────── RENDER ──────────────────────────────────── */
-  return (
-    <div
-      className="relative flex h-[calc(100dvh-9rem)] overflow-hidden rounded-2xl border border-white/[0.08] md:h-[calc(100vh-7rem)]"
-      style={{
-        background: "#090b13",
-        boxShadow: "0 0 0 1px rgba(79,126,248,0.07), 0 32px 80px rgba(2,4,18,0.6)",
-      }}
-    >
-      {/* ════ LEFT PANEL ════════════════════════════════════════════════════ */}
-      {showSidebar && <button className="absolute inset-0 z-10 bg-black/60 md:hidden" onClick={() => setShowSidebar(false)} aria-label="Close chat history" />}
-      <div
-        className={cn("absolute inset-y-0 left-0 z-20 flex w-[86%] max-w-72 shrink-0 flex-col border-r border-white/[0.07] transition-transform duration-200 md:relative md:z-auto md:w-72 md:translate-x-0", showSidebar ? "translate-x-0" : "-translate-x-full")}
-        style={{ background: "#0c0e18" }}
-      >
-        {/* Back */}
-        <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-white/[0.06]">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-2 text-xs text-white/35 hover:text-white transition-colors group"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
-            All Personas
-          </button>
-          <button onClick={() => setShowSidebar(false)} className="rounded-lg p-1.5 text-white/30 md:hidden" aria-label="Close chat history"><X className="h-4 w-4" /></button>
-        </div>
-
-        {/* Persona card */}
-        <div className="px-4 py-4 border-b border-white/[0.06]">
-          <div className="flex items-start gap-3">
-            <div className="w-14 h-14 rounded-2xl border border-white/10 overflow-hidden bg-white/[0.05] shrink-0">
-              {persona.image_url ? (
-                isSvg ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={persona.image_url} alt={persona.name} className="w-full h-full object-cover" />
-                ) : (
-                  <Image src={persona.image_url} alt={persona.name} width={56} height={56} className="w-full h-full object-cover" unoptimized />
-                )
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <User className="w-6 h-6 text-white/20" />
-                </div>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <p className="text-sm font-bold text-white truncate">{persona.name}</p>
-                {persona.type === "FAMOUS" && <Star className="w-3 h-3 text-white/30 shrink-0" />}
-              </div>
-              {persona.famous_field && (
-                <p className="text-[11px] text-white/35 truncate">{persona.famous_field}</p>
-              )}
-              <div className="flex items-center gap-1 mt-1.5">
-                <BookOpen className="w-3 h-3 text-[#fda4af]/50 shrink-0" />
-                <p className="text-[10px] text-[#fda4af]/50 truncate">{persona.teaching_style}</p>
-              </div>
-            </div>
-          </div>
-          {/* Traits */}
-          <div className="flex flex-wrap gap-1 mt-3">
-            {persona.traits.slice(0, 3).map((t) => (
-              <span key={t} className="text-[9px] px-2 py-0.5 rounded-full font-medium"
-                style={{ border: "1px solid rgba(79,126,248,0.18)", background: "rgba(79,126,248,0.07)", color: "rgba(107,147,255,0.70)" }}>
-                {t}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Session history header */}
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
-          <div className="flex items-center gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5 text-white/20" />
-            <span className="text-[10px] font-semibold text-white/25 uppercase tracking-widest">Chats</span>
-          </div>
-          <button
-            onClick={newChat}
-            className="flex items-center gap-1 text-[10px] text-white/30 hover:text-white border border-white/10 hover:border-white/20 rounded-lg px-2 py-1 transition-all"
-          >
-            <Plus className="w-3 h-3" /> New
-          </button>
-        </div>
-
-        {/* Session list */}
-        <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5 scrollbar-hide">
-          {storedSessions.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-[10px] text-white/15">No chats yet</p>
-            </div>
-          ) : (
-            storedSessions.map((s) => {
-              const isActive = s.sessionId === activeSessionId;
-              const lastMsg = [...s.messages].reverse().find((m) => m.role === "assistant");
-              const preview = lastMsg?.content.slice(0, 50) ?? s.topic ?? "No messages";
-              return (
-                <div
-                  key={s.sessionId}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => loadStoredSession(s)}
-                  onKeyDown={(e) => e.key === "Enter" && loadStoredSession(s)}
-                  onMouseEnter={() => setHoveredSid(s.sessionId)}
-                  onMouseLeave={() => setHoveredSid(null)}
-                  className={cn(
-                    "w-full text-left rounded-xl px-3 py-2.5 transition-all duration-150 relative group cursor-pointer select-none",
-                    isActive
-                      ? "bg-[#f43f5e]/15 border border-[#f43f5e]/30"
-                      : "border border-transparent hover:bg-white/[0.04] hover:border-white/[0.07]"
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className={cn("text-[11px] font-medium truncate", isActive ? "text-white" : "text-white/55")}>
-                        {s.topic || "General chat"}
-                      </p>
-                      <p className="text-[10px] text-white/20 truncate mt-0.5 leading-relaxed">
-                        {preview}{preview.length === 50 ? "…" : ""}
-                      </p>
-                    </div>
-                    <span className="text-[9px] text-white/15 shrink-0 flex items-center gap-0.5 mt-0.5">
-                      <Clock className="w-2.5 h-2.5" />{timeAgo(s.updatedAt)}
-                    </span>
-                  </div>
-                  {hoveredSid === s.sessionId && !isActive && (
-                    <button
-                      onClick={(e) => deleteStored(e, s.sessionId)}
-                      className="absolute top-1.5 right-1.5 p-1 rounded text-white/15 hover:text-red-400/70 hover:bg-red-500/10 transition-all"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <button type="button" onClick={onBack} className="group flex items-center gap-1.5 text-xs text-neutral-500 transition-colors hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" /> All tutors
+        </button>
+        <button type="button" onClick={() => setDrawer(false)} className="rounded-md p-1 text-neutral-500 md:hidden" aria-label="Close conversations"><X className="h-4 w-4" /></button>
       </div>
 
-      {/* ════ RIGHT PANEL: CHAT ══════════════════════════════════════════════ */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="border-b border-line p-4">
+        <div className="flex items-center gap-3">
+          <PersonaAvatar name={persona.name} src={persona.image_url} size={48} className="rounded-2xl" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">{persona.name}</p>
+            <p className="truncate text-[11px] text-neutral-500">{[persona.famous_field, persona.teaching_style].filter(Boolean).join(" · ")}</p>
+          </div>
+        </div>
+        {persona.traits.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1">
+            {persona.traits.slice(0, 4).map((trait) => (
+              <span key={trait} className="rounded border border-line-strong px-1.5 py-0.5 text-[10px] text-neutral-400">{trait}</span>
+            ))}
+          </div>
+        )}
+        <button type="button" onClick={newConversation} disabled={busy} className="btn-ghost mt-4 w-full justify-center gap-1.5 py-2 text-xs">
+          <MessageSquarePlus className="h-3.5 w-3.5" /> New conversation
+        </button>
+      </div>
 
-        {/* Chat header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/[0.06] shrink-0"
-          style={{ background: "rgba(255,255,255,0.015)" }}>
-          <div className="flex items-center gap-3">
-            <button onClick={() => setShowSidebar(true)} className="rounded-lg border border-white/10 p-2 text-white/40 md:hidden" aria-label="Open chat history"><Menu className="h-4 w-4" /></button>
-            <div className="w-8 h-8 rounded-xl border border-white/10 overflow-hidden bg-white/[0.05]">
-              {persona.image_url ? (
-                isSvg ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={persona.image_url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <Image src={persona.image_url} alt="" width={32} height={32} className="w-full h-full object-cover" unoptimized />
-                )
-              ) : <User className="w-4 h-4 text-white/30 m-auto mt-1.5" />}
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-white">{persona.name}</p>
-              <p className="text-[10px] text-white/30">
-                {session?.topic ? `Discussing: ${session.topic}` : persona.teaching_style}
-              </p>
+      <p className="eyebrow px-4 pb-1 pt-4">History</p>
+      <div className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3 scrollbar-hide">
+        {sessions === null ? (
+          Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton mx-2 my-2 h-10 rounded-lg" />)
+        ) : sessions.length === 0 ? (
+          <p className="px-3 py-6 text-center text-[11px] text-neutral-600">Your conversations will appear here.</p>
+        ) : (
+          sessions.map((item) => {
+            const active = item.id === session?.id;
+            return (
+              <div key={item.id} className={cn("group relative rounded-lg transition-colors", active ? "bg-surface-3 shadow-[inset_2px_0_0_var(--red)]" : "hover:bg-surface-2")}>
+                <button type="button" onClick={() => openSession(item.id)} className="w-full px-3 py-2.5 pr-8 text-left">
+                  <span className={cn("block truncate text-[12.5px] font-medium", active ? "text-white" : "text-neutral-300")}>{item.title}</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-neutral-600">
+                    {timeAgo(item.updated_at)}{item.message_count > 0 ? ` · ${item.message_count} question${item.message_count === 1 ? "" : "s"}` : ""}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteSession(item.id)}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-neutral-600 opacity-0 transition hover:text-brand-ink focus-visible:opacity-100 group-hover:opacity-100"
+                  aria-label={`Delete conversation ${item.title}`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="relative flex h-[calc(100dvh-9rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-lg)] md:h-[calc(100vh-7.5rem)]">
+      {drawer && <button type="button" className="absolute inset-0 z-10 bg-black/70 animate-fade-in md:hidden" onClick={() => setDrawer(false)} aria-label="Close conversations" />}
+      <aside className={cn("absolute inset-y-0 left-0 z-20 w-[85%] max-w-72 border-r border-line bg-canvas-raised transition-transform duration-300 ease-out-expo md:relative md:z-auto md:w-72 md:translate-x-0", drawer ? "translate-x-0" : "-translate-x-full")}>
+        {sidebar}
+      </aside>
+
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" onClick={() => setDrawer(true)} className="rounded-lg border border-line-strong p-2 text-neutral-400 md:hidden" aria-label="Open conversations"><Menu className="h-4 w-4" /></button>
+            <PersonaAvatar name={persona.name} src={persona.image_url} size={32} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">{persona.name}</p>
+              <p className="truncate text-[11px] text-neutral-500">{session?.topic ? `Focus: ${session.topic}` : session ? "Open conversation" : "New conversation"}</p>
             </div>
           </div>
-          <button
-            onClick={newChat}
-            className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white border border-white/10 hover:border-white/20 rounded-xl px-3 py-1.5 transition-all"
-            title="Start new chat"
-          >
-            <RotateCcw className="w-3 h-3" /> New chat
-          </button>
-        </div>
+          {busy && <span className="flex items-center gap-2 text-[11px] text-neutral-500"><span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-brand" />Responding</span>}
+        </header>
 
-        {/* ── Topic setup ── */}
-        {!topicSet ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-10 gap-6">
-            {initializing ? (
-              <div className="text-center space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-white/20 mx-auto" />
-                <p className="text-white/35 text-sm">Waking up {persona.name}…</p>
-              </div>
+        {!session ? (
+          <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+            {loadingSession ? (
+              <Loader2 className="h-6 w-6 animate-spin text-neutral-600" />
             ) : (
-              <>
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-white">What would you like to explore?</p>
-                  <p className="text-white/35 text-sm mt-1">Set a topic, or dive right in — {persona.name} is ready.</p>
-                </div>
-                <div className="w-full max-w-md space-y-3">
-                  {error && (
-                    <p className="text-xs text-red-300/80 rounded-xl border border-red-400/20 bg-red-500/10 px-3 py-2">{error}</p>
-                  )}
+              <div className="w-full max-w-lg animate-fade-up text-center">
+                <PersonaAvatar name={persona.name} src={persona.image_url} size={72} className="mx-auto rounded-2xl" />
+                <h2 className="mt-4 text-xl font-semibold tracking-tight text-white">Learn with {persona.name}</h2>
+                <p className="mx-auto mt-1.5 max-w-sm text-[13px] text-neutral-500">Set a focus for this conversation, or jump straight in with a starter.</p>
+                <div className="mt-6 flex gap-2 text-left">
                   <input
-                    className="input-field text-sm"
-                    placeholder={`Topic for ${persona.name} (optional)`}
+                    className="input-field"
+                    placeholder="Focus (optional), e.g. Electrostatics, Class 12"
                     value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && startSession()}
-                    autoFocus
+                    maxLength={160}
+                    onChange={(event) => setTopic(event.target.value)}
+                    onKeyDown={(event) => event.key === "Enter" && startWith()}
+                    disabled={starting}
                   />
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] text-white/25 uppercase tracking-widest">Quick starts</p>
-                    {TOPIC_SUGGESTIONS.map((s) => (
-                      <button key={s} onClick={() => { setTopic(s); startSession(s); }}
-                        className="w-full text-left text-xs px-3 py-2.5 rounded-xl flex items-center gap-2 transition-all"
-                        style={{ border: "1px solid rgba(79,126,248,0.15)", background: "rgba(79,126,248,0.05)", color: "rgba(200,208,240,0.50)" }}
-                        onMouseEnter={(e) => { Object.assign((e.currentTarget as HTMLElement).style, { borderColor: "rgba(79,126,248,0.40)", background: "rgba(79,126,248,0.12)", color: "rgba(107,147,255,0.90)" }); }}
-                        onMouseLeave={(e) => { Object.assign((e.currentTarget as HTMLElement).style, { borderColor: "rgba(79,126,248,0.15)", background: "rgba(79,126,248,0.05)", color: "rgba(200,208,240,0.50)" }); }}
-                      >
-                        <Lightbulb className="h-3 w-3 shrink-0 text-[#fda4af]" />
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                  <button onClick={() => startSession()} className="btn-primary w-full justify-center py-2.5 text-sm">
-                    Start Conversation
+                  <button type="button" onClick={() => startWith()} disabled={starting} className="btn-primary shrink-0 px-4 text-sm">
+                    {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start"}
                   </button>
                 </div>
-              </>
+                <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
+                  {starters(persona).map((starter) => (
+                    <button key={starter} type="button" onClick={() => startWith(starter)} disabled={starting} className="rounded-lg border border-line px-3 py-2.5 text-[12.5px] leading-snug text-neutral-400 transition-colors hover:border-brand/50 hover:bg-brand/5 hover:text-white disabled:opacity-50">
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         ) : (
           <>
-            {/* ── Messages ── */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 scroll-smooth">
-              {session?.messages.map((msg, i) => (
-                <div key={i} className={cn("flex gap-3", msg.role === "user" && "flex-row-reverse")}>
-                  {msg.role === "assistant" ? (
-                    <div className="w-7 h-7 rounded-xl border border-white/10 overflow-hidden bg-white/[0.05] shrink-0 mt-0.5">
-                      {persona.image_url ? (
-                        isSvg
-                          // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={persona.image_url} alt="" className="w-full h-full object-cover" />
-                          : <Image src={persona.image_url} alt="" width={28} height={28} className="w-full h-full object-cover" unoptimized />
-                      ) : <User className="w-3.5 h-3.5 text-white/30 m-auto mt-1.5" />}
+            <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+              <div className="mx-auto max-w-3xl space-y-6">
+                {messages.map((message, index) => (
+                  <ChatMessage key={`${index}-${message.timestamp ?? ""}`} message={message} persona={persona} />
+                ))}
+                {pending !== null && (
+                  <>
+                    <ChatMessage message={{ role: "user", content: pending }} persona={persona} />
+                    <div className="flex gap-3 animate-fade-in">
+                      <PersonaAvatar name={persona.name} src={persona.image_url} size={28} className="mt-0.5 rounded-lg" />
+                      <div className="min-w-0 flex-1 pt-0.5">
+                        {streamText ? (
+                          <Markdown streaming>{streamText}</Markdown>
+                        ) : (
+                          <span className="flex h-6 items-center gap-1" aria-label={`${persona.name} is thinking`}>
+                            {[0, 1, 2].map((dot) => <span key={dot} className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: `${dot * 160}ms` }} />)}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  ) : (
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#fb7185]/25 bg-[#f43f5e]/12">
-                      <User className="h-3.5 w-3.5 text-[#fda4af]" />
-                    </div>
-                  )}
-                  <div className={cn(
-                    "max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
-                    msg.role === "assistant" ? "rounded-tl-sm" : "rounded-tr-sm text-white"
-                  )} style={msg.role === "assistant" ? {
-                    background: "rgba(18,21,36,0.95)",
-                    border: "1px solid rgba(79,126,248,0.13)",
-                    color: "rgba(220,224,248,0.78)",
-                  } : {
-                    background: "linear-gradient(135deg, #f43f5e 0%, #be123c 100%)",
-                    boxShadow: "0 4px 16px rgba(79,126,248,0.28)",
-                  }}>
-                    {msg.content.split("\n").map((line, j) => (
-                      <span key={j}>{line}{j < msg.content.split("\n").length - 1 && <br />}</span>
-                    ))}
+                  </>
+                )}
+                {failure && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/5 px-4 py-3 text-[13px] animate-fade-in">
+                    <span className="text-neutral-300">{failure.message}</span>
+                    <button type="button" onClick={() => send(failure.text)} className="btn-ghost shrink-0 gap-1.5 px-3 py-1.5 text-xs"><RotateCcw className="h-3.5 w-3.5" />Retry</button>
                   </div>
-                </div>
-              ))}
-
-              {sending && (
-                <div className="flex gap-3">
-                  <div className="w-7 h-7 rounded-xl border border-white/10 overflow-hidden bg-white/[0.05] shrink-0">
-                    {persona.image_url && (isSvg
-                      // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={persona.image_url} alt="" className="w-full h-full object-cover" />
-                      : <Image src={persona.image_url} alt="" width={28} height={28} className="w-full h-full object-cover" unoptimized />
-                    )}
-                  </div>
-                  <div className="bg-white/[0.04] border border-white/[0.07] rounded-2xl rounded-tl-sm px-4 py-3">
-                    <div className="flex gap-1 items-center h-4">
-                      {[0, 1, 2].map((j) => (
-                        <div key={j} className="w-1.5 h-1.5 rounded-full bg-white/25 animate-bounce"
-                          style={{ animationDelay: `${j * 0.15}s` }} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* ── Input ── */}
-            <div className="px-5 pb-5 pt-3 border-t border-white/[0.06] shrink-0">
-              <div className="flex gap-2.5 items-end">
-                <textarea
-                  ref={inputRef}
-                  className="input-field text-sm resize-none min-h-[42px] max-h-[120px] py-2.5 leading-relaxed flex-1"
-                  placeholder={`Ask ${persona.name} anything…`}
-                  value={input}
-                  onChange={(e) => {
-                    setInput(e.target.value);
-                    e.target.style.height = "auto";
-                    e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-                  }}
-                  onKeyDown={handleKeyDown}
-                  disabled={sending}
-                  rows={1}
-                />
-                {sending ? (
-                  <button
-                    onClick={handleCancel}
-                    title="Stop response"
-                    className="shrink-0 w-[42px] h-[42px] p-0 flex items-center justify-center rounded-xl border border-red-500/40 bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-all"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleSend}
-                    disabled={!input.trim()}
-                    className="btn-primary shrink-0 w-[42px] h-[42px] p-0 justify-center rounded-xl disabled:opacity-30"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
                 )}
               </div>
-              <p className="text-[10px] text-white/15 text-center mt-2">
-                {sending ? "Responding\u2026 click \u25a0 to stop and edit" : "Enter to send \u00b7 Shift+Enter for new line"}
-              </p>
+            </div>
+
+            <div className="border-t border-line px-4 pb-4 pt-3 sm:px-8">
+              <div className="mx-auto max-w-3xl">
+                <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-canvas-raised p-2 transition-colors focus-within:border-brand/60">
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={input}
+                    maxLength={MAX_MESSAGE}
+                    placeholder={`Ask ${persona.name.split(" ")[0]} anything…`}
+                    onChange={(event) => {
+                      setInput(event.target.value);
+                      resizeInput(event.target);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        void send(input);
+                      }
+                    }}
+                    disabled={busy}
+                    className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed text-white outline-none placeholder:text-neutral-600 disabled:opacity-60"
+                  />
+                  {busy ? (
+                    <button type="button" onClick={() => abortRef.current?.abort()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-brand/50 bg-brand/10 text-brand-ink transition hover:bg-brand/20" aria-label="Stop response">
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => send(input)} disabled={!input.trim()} className="btn-primary h-9 w-9 shrink-0 justify-center p-0 disabled:opacity-30" aria-label="Send message">
+                      <ArrowUp className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                <p className="mt-2 text-center text-[10.5px] text-neutral-600">
+                  Enter to send · Shift + Enter for a new line · AI tutors can make mistakes, so check important facts.
+                </p>
+              </div>
             </div>
           </>
         )}
+      </section>
+    </div>
+  );
+}
+
+function ChatMessage({ message, persona }: { message: PersonaMessage; persona: Persona }) {
+  const [copied, setCopied] = useState(false);
+
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end animate-fade-in">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-line-strong bg-surface-3 px-4 py-2.5 text-sm leading-relaxed text-white">
+          {message.content}
+        </div>
+      </div>
+    );
+  }
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="group flex gap-3 animate-fade-in">
+      <PersonaAvatar name={persona.name} src={persona.image_url} size={28} className="mt-0.5 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <Markdown>{message.content}</Markdown>
+        <div className="mt-1.5 flex items-center gap-3 text-[10.5px] text-neutral-600 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          {message.timestamp && <span>{timeAgo(message.timestamp)}</span>}
+          <button type="button" onClick={copy} className="flex items-center gap-1 hover:text-white" aria-label="Copy reply">
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}{copied ? "Copied" : "Copy"}
+          </button>
+        </div>
       </div>
     </div>
   );
